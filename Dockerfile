@@ -38,9 +38,11 @@ COPY prisma/ ./prisma/
 COPY src/ ./src/
 
 # Génère le client Prisma v7 dans src/generated/prisma/
-RUN npx prisma generate
+RUN node node_modules/prisma/build/index.js generate
 
 # Compile TypeScript → dist/
+# Le script build copie aussi src/generated/ → dist/generated/ après tsc
+# (le client Prisma v7 génère des imports sans .js qui cassent Node ESM si recompilés)
 RUN npm run build
 
 

@@ -6,7 +6,7 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc && node -e \"import('fs').then(fs => { fs.cpSync('src/generated', 'dist/generated', { recursive: true, force: true }); console.log('✓ Prisma client copied to dist/'); })\"",
     "start": "node dist/server.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

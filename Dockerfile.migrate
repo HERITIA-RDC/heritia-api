@@ -35,7 +35,7 @@ COPY prisma/ ./prisma/
 COPY src/ ./src/
 
 # Génère le client dans src/generated/prisma/ — requis par le CLI au runtime
-RUN npx prisma generate
+RUN node node_modules/prisma/build/index.js generate
 
 
 # ── Stage 2: Migrator ─────────────────────────────────────────────────────────
