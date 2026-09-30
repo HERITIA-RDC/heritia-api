@@ -1,0 +1,208 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Prisma Schema — Heritia Platform
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// PRISMA v7 — changements importants vs v6 :
+//   • Plus de moteur Rust → architecture pure TypeScript/WASM
+//   • "prisma-client" provider (pas "prisma-client-js")
+//   • output est OBLIGATOIRE (plus généré dans node_modules)
+//   • Driver Adapter requis (@prisma/adapter-pg)
+//
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma" // généré dans le source, pas node_modules
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma v7 : l'URL de connexion n'est plus définie ici.
+  // Elle est passée via le Driver Adapter (@prisma/adapter-pg) dans src/lib/prisma.ts
+  // et dans prisma7.config.ts pour les commandes CLI (migrate, generate).
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ENUMS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+enum CredentialType {
+  PASSWORD
+  GOOGLE
+  FACEBOOK
+  APPLE
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MODULE: USERS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// Entité principale de l'utilisateur — données d'authentification uniquement
+/// Les données de profil sont dans Profile pour respecter le SRP
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  emailVerified Boolean    @default(false)
+  status        UserStatus @default(ACTIVE)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?  // soft delete — ne pas supprimer les FK vers le contenu
+
+  // Relations
+  profile           Profile?
+  credentials       Credential[]
+  sessions          Session[]
+  roles             UserRole[]
+  emailVerifications EmailVerification[]
+  passwordResets    PasswordReset[]
+
+  @@map("users") // nom de table en snake_case en DB
+}
+
+/// Séparation des credentials permet le multi-provider OAuth sans champs nullables
+model Credential {
+  id           String         @id @default(cuid())
+  userId       String
+  type         CredentialType
+  passwordHash String?        // null pour OAuth
+  providerId   String?        // ID chez Google/Facebook/Apple
+  providerData Json?          // données brutes du provider (avatar, etc.)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])   // un seul credential par type par user
+  @@index([providerId])
+  @@map("credentials")
+}
+
+/// Session = refresh token en DB — révocable, tracé par appareil
+model Session {
+  id           String    @id @default(cuid())
+  userId       String
+  refreshToken String    @unique
+  userAgent    String?   // "Mozilla/5.0 ..."
+  ipAddress    String?
+  expiresAt    DateTime
+  revokedAt    DateTime? // null = session active
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([refreshToken])
+  @@map("sessions")
+}
+
+/// Profil public de l'utilisateur — données visibles par la communauté
+model Profile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  username    String   @unique
+  displayName String?
+  avatarUrl   String?
+  bio         String?
+  country     String?  // important pour une plateforme culturelle
+  locale      String   @default("fr")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MODULE: RBAC (Roles & Permissions)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// Ex: ADMIN, EDITOR, CONTRIBUTOR, MODERATOR, LEARNER
+model Role {
+  id          String @id @default(cuid())
+  name        String @unique
+  description String?
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+/// Ex: content:write, heritage:edit, community:moderate, user:ban
+model Permission {
+  id          String @id @default(cuid())
+  name        String @unique // format "resource:action"
+  description String?
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+/// Table de jonction Role ↔ Permission
+model RolePermission {
+  roleId       String
+  permissionId String
+  grantedAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+/// Table de jonction User ↔ Role (avec audit)
+model UserRole {
+  userId    String
+  roleId    String
+  grantedAt DateTime @default(now())
+  grantedBy String?  // userId de l'admin qui a accordé le rôle
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MODULE: TOKENS (Vérification email & Reset password)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// Token de vérification d'email — usage unique, expire après 24h
+model EmailVerification {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime? // marquer utilisé plutôt que supprimer (audit trail)
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("email_verifications")
+}
+
+/// Token de reset password — usage unique, expire après 1h
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("password_resets")
+}
