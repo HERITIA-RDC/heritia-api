@@ -1,0 +1,67 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dockerfile.migrate — Container de migrations Prisma
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Container éphémère — s'exécute une fois, applique les migrations, puis exit 0.
+# Utilisé par le service `migrate` dans docker-compose.yml.
+#
+# Ce fichier est intentionnellement séparé du Dockerfile de l'API car :
+#   • Responsabilités distinctes (migration vs serving)
+#   • Peut être build et versionné indépendamment
+#   • Plus simple à debugger en isolation
+#
+# STAGES:
+#   1. builder   — installe les deps + génère le client Prisma v7
+#   2. migrator  — image finale minimale pour `prisma migrate deploy`
+#
+# Build: docker build -f Dockerfile.migrate -t heritia-migrate .
+# Run:   docker run --env DATABASE_URL=... heritia-migrate
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Stage 1: Builder ──────────────────────────────────────────────────────────
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# On a besoin de toutes les deps (prisma CLI est une devDep)
+COPY package.json package-lock.json* ./
+RUN npm ci
+
+COPY prisma7.config.ts ./
+COPY prisma/ ./prisma/
+
+# src/ minimal pour que `prisma generate` trouve le bon output path
+# (défini dans schema.prisma : output = "../src/generated/prisma")
+COPY src/ ./src/
+
+# Génère le client dans src/generated/prisma/ — requis par le CLI au runtime
+RUN npx prisma generate
+
+
+# ── Stage 2: Migrator ─────────────────────────────────────────────────────────
+FROM node:20-alpine AS migrator
+
+RUN addgroup -S heritia && adduser -S heritia -G heritia
+
+WORKDIR /app
+
+# Prisma CLI (npx prisma) est dans node_modules/.bin — on copie tout
+COPY --from=builder /app/node_modules  ./node_modules
+
+# Les fichiers de migration SQL générés par `prisma migrate dev`
+COPY --from=builder /app/prisma        ./prisma
+
+# Config CLI Prisma v7
+COPY --from=builder /app/prisma7.config.ts ./
+
+# Client généré — le CLI le résout pour valider le schema avant de migrer
+COPY --from=builder /app/src/generated ./src/generated
+
+RUN chown -R heritia:heritia /app
+USER heritia
+
+# `migrate deploy` :
+#   • Applique toutes les migrations en attente (non-interactif)
+#   • Ne génère PAS de nouvelles migrations (contrairement à `migrate dev`)
+#   • Idempotent — sans danger si relancé sur une DB déjà à jour
+CMD ["npx", "prisma", "migrate", "deploy"]

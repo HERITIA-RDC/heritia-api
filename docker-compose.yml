@@ -1,0 +1,82 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# docker-compose.yml — Production
+# ─────────────────────────────────────────────────────────────────────────────
+# Usage:
+#   docker compose up -d --build    → build + démarrer
+#   docker compose logs -f migrate  → suivre les migrations
+#   docker compose logs -f api      → suivre l'API
+#   docker compose down             → arrêter (volumes conservés)
+#   docker compose down -v          → arrêter + supprimer les volumes DB
+#
+# Ordre de démarrage garanti :
+#   postgres (healthy) → migrate (completed) → api
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── PostgreSQL ───────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: heritia-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: heritia_user
+      POSTGRES_PASSWORD: heritia_pass
+      POSTGRES_DB: heritia_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heritia_user -d heritia_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ── Migrations ────────────────────────────────────────────────────────────────
+  # Container éphémère one-shot : applique les migrations puis exit 0.
+  # L'API ne démarre qu'après sa complétion réussie.
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrate
+      # Pas de `target` — utilise le dernier stage (migrator) par défaut
+    container_name: heritia-migrate
+    restart: no   # ne pas relancer un job one-shot après exit 0
+    environment:
+      DATABASE_URL: "postgresql://heritia_user:heritia_pass@postgres:5432/heritia_db?schema=public"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ── API ───────────────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # Pas de `target` — utilise le dernier stage (runner) par défaut,
+      # exactement comme un `docker build` en prod
+    container_name: heritia-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: "postgresql://heritia_user:heritia_pass@postgres:5432/heritia_db?schema=public"
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  postgres_data:
+    name: heritia_postgres_data

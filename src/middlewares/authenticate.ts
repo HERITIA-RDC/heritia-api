@@ -1,0 +1,70 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// src/middlewares/authenticate.ts — Middleware d'authentification JWT
+// ─────────────────────────────────────────────────────────────────────────────
+
+import type { Request, Response, NextFunction } from "express";
+import { verifyAccessToken, type AccessTokenPayload } from "../lib/jwt.js";
+import { UnauthorizedError } from "../utils/errors.js";
+
+// ── Augmentation du type Request d'Express ───────────────────────────────────
+// Permet d'accéder à req.user dans les routes protégées sans cast
+declare global {
+  namespace Express {
+    interface Request {
+      user?: AccessTokenPayload;
+    }
+  }
+}
+
+/**
+ * Middleware de vérification du Bearer token.
+ * Attache req.user si valide, sinon 401.
+ *
+ * Usage: router.get("/me", authenticate, controller.getMe)
+ */
+export function authenticate(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): void {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader?.startsWith("Bearer ")) {
+    throw new UnauthorizedError("Missing or invalid Authorization header");
+  }
+
+  const token = authHeader.slice(7); // "Bearer ".length === 7
+
+  try {
+    const payload = verifyAccessToken(token);
+    req.user = payload;
+    next();
+  } catch {
+    // Ne pas exposer les détails de l'erreur JWT au client
+    throw new UnauthorizedError("Invalid or expired token", "TOKEN_INVALID");
+  }
+}
+
+/**
+ * Middleware de vérification des rôles (utiliser après `authenticate`).
+ *
+ * Usage: router.delete("/users/:id", authenticate, requireRole("ADMIN"), controller.deleteUser)
+ */
+export function requireRole(...allowedRoles: string[]) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      throw new UnauthorizedError();
+    }
+
+    const hasRole = req.user.roles.some((role) => allowedRoles.includes(role));
+
+    if (!hasRole) {
+      throw new UnauthorizedError(
+        `Required role: ${allowedRoles.join(" or ")}`,
+        "INSUFFICIENT_ROLE",
+      );
+    }
+
+    next();
+  };
+}

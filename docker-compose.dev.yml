@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# docker-compose.dev.yml — Override pour le développement
+# ─────────────────────────────────────────────────────────────────────────────
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# En dev, on ne démarre que postgres — l'API tourne en local avec tsx watch
+# pour bénéficier du hot-reload.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # En dev, on démarre seulement la DB
+  postgres:
+    ports:
+      - "5432:5432"
+
+  # On retire l'API du compose dev — lancer manuellement : npm run dev
+  api:
+    profiles:
+      - api-prod  # seulement si explicitement demandé
