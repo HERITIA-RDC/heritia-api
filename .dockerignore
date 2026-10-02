@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.env.local
+.git
+
+# Exclure l'ancien dossier généré — le Dockerfile le recrée via prisma generate
+src/generated
+generated

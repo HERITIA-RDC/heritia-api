@@ -11,7 +11,7 @@
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
-import { PrismaClient } from "../generated/prisma/client";
+import { PrismaClient } from "../../generated/prisma/client";
 
 // ── Création du pool de connexions PostgreSQL ─────────────────────────────────
 // pg.Pool gère les connexions réutilisables — essentiel en prod Docker
