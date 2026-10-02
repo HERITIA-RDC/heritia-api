@@ -1,33 +1,27 @@
 {
   "compilerOptions": {
-    // ─── Target & Module ───────────────────────────────────────────────────────
     "target": "ES2023",
-    "module": "ESNext",
-    "moduleResolution": "bundler",   // requis pour Prisma v7 ESM
+    "module": "commonjs",
+    "moduleResolution": "node",
 
-    // ─── Output ────────────────────────────────────────────────────────────────
     "outDir": "./dist",
     "rootDir": "./src",
 
-    // ─── Strictness ────────────────────────────────────────────────────────────
     "strict": true,
-    "noUncheckedIndexedAccess": true, // évite les accès tableau non vérifiés
+    "noUncheckedIndexedAccess": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
 
-    // ─── Interop ───────────────────────────────────────────────────────────────
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
 
-    // ─── Source Maps (utile pour le debug en prod via Docker logs) ─────────────
     "sourceMap": true,
     "declaration": true,
 
-    // ─── Misc ──────────────────────────────────────────────────────────────────
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "exclude": ["node_modules", "dist", "src/generated"]
 }

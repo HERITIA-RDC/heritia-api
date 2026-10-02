@@ -12,7 +12,7 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../src/generated/prisma" // généré dans le source, pas node_modules
+  output   = "../generated/prisma"
 }
 
 datasource db {
