@@ -11,6 +11,7 @@ dist/
 
 # ── Prisma v7 — client généré (recréé par `prisma generate`) ──────────────────
 src/generated/
+generated/
 
 # ── Logs ──────────────────────────────────────────────────────────────────────
 *.log
