@@ -2,14 +2,15 @@
 # Dockerfile — API Heritia
 # ─────────────────────────────────────────────────────────────────────────────
 #
-# Pattern identique au product-catalog-service (Prisma v7 validé en prod) :
-#   • module: commonjs — résout les imports sans extension nativement
-#   • generated/ à la racine — copié dans le runner
-#   • node dist/server.js — pas de tsx ni de flag expérimental
+# Stratégie (Prisma v7 + CJS) :
+#   1. prisma generate → src/generated/prisma/ (fichiers .ts originaux Prisma)
+#   2. tsc compile src/ → dist/src/   (src/generated/ EXCLU de tsc)
+#   3. runner copie dist/src/ + src/generated/ → dist/src/generated/ séparément
 #
-# STAGES:
-#   1. builder — génère Prisma client + compile TypeScript
-#   2. runner  — image finale légère
+# Au runtime : dist/src/lib/prisma.js importe ./generated/prisma/client
+# → Node.js charge /app/dist/src/generated/prisma/client.ts (fichiers originaux)
+# → Pas de import.meta.url corrompu par tsc
+#
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Stage 1: Builder ──────────────────────────────────────────────────────────
@@ -20,17 +21,18 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 
-COPY prisma  ./prisma
-COPY prisma7.config.ts ./
+COPY prisma        ./prisma
+COPY prisma.config.ts ./
 
-# DATABASE_URL factice — prisma generate n'a pas besoin d'une vraie DB
 ENV DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
 
-RUN node node_modules/prisma/build/index.js generate
+# Génère le client dans src/generated/prisma/
+RUN npx prisma generate --config prisma.config.ts
 
 COPY tsconfig.json ./
-COPY src ./src
+COPY src           ./src
 
+# tsc compile src/ → dist/src/  (src/generated/ exclu via tsconfig)
 RUN npm run build
 
 
@@ -42,11 +44,13 @@ WORKDIR /app
 RUN addgroup -g 1001 -S heritia && \
     adduser -S heritia -u 1001 -G heritia
 
-COPY --from=builder --chown=heritia:heritia /app/node_modules ./node_modules
-COPY --from=builder --chown=heritia:heritia /app/dist        ./dist
-COPY --from=builder --chown=heritia:heritia /app/generated   ./generated
-COPY --from=builder --chown=heritia:heritia /app/prisma      ./prisma
-COPY --from=builder --chown=heritia:heritia /app/package*.json ./
+COPY --from=builder --chown=heritia:heritia /app/node_modules              ./node_modules
+COPY --from=builder --chown=heritia:heritia /app/dist                      ./dist
+# Copie les fichiers .ts originaux Prisma (non compilés) dans dist/src/generated/
+# pour que require("./generated/prisma/client") depuis dist/src/lib/prisma.js les trouve
+COPY --from=builder --chown=heritia:heritia /app/src/generated             ./dist/src/generated
+COPY --from=builder --chown=heritia:heritia /app/prisma                    ./prisma
+COPY --from=builder --chown=heritia:heritia /app/package*.json             ./
 
 USER heritia
 
@@ -58,4 +62,4 @@ ENV PORT=3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
   CMD wget -qO- http://localhost:3000/health || exit 1
 
-CMD ["node", "dist/server.js"]
+CMD ["node", "dist/src/server.js"]
