@@ -3,13 +3,11 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #
 # Stratégie (Prisma v7 + CJS) :
-#   1. prisma generate → src/generated/prisma/ (fichiers .ts originaux Prisma)
-#   2. tsc compile src/ → dist/src/   (src/generated/ EXCLU de tsc)
-#   3. runner copie dist/src/ + src/generated/ → dist/src/generated/ séparément
+#   1. prisma generate → src/generated/prisma/ (fichiers .ts Prisma v7)
+#   2. tsc compile src/ (src/generated/ inclus) → dist/src/
 #
-# Au runtime : dist/src/lib/prisma.js importe ./generated/prisma/client
-# → Node.js charge /app/dist/src/generated/prisma/client.ts (fichiers originaux)
-# → Pas de import.meta.url corrompu par tsc
+# CJS n'utilise pas import.meta.url — tsc peut compiler les fichiers Prisma
+# sans problème. dist/src/generated/ est produit directement par tsc.
 #
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -24,6 +22,8 @@ RUN npm ci
 COPY prisma        ./prisma
 COPY prisma.config.ts ./
 
+# env() dans prisma.config.ts valide que DATABASE_URL existe au chargement
+# → placeholder requis au build-time (la vraie URL est injectée au runtime)
 ENV DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
 
 # Génère le client dans src/generated/prisma/
@@ -32,8 +32,8 @@ RUN npx prisma generate --config prisma.config.ts
 COPY tsconfig.json ./
 COPY src           ./src
 
-# tsc compile src/ → dist/src/  (src/generated/ exclu via tsconfig)
-RUN npm run build
+# tsc compile src/ + src/generated/ → dist/src/
+RUN npx tsc
 
 
 # ── Stage 2: Runner ───────────────────────────────────────────────────────────
@@ -44,13 +44,10 @@ WORKDIR /app
 RUN addgroup -g 1001 -S heritia && \
     adduser -S heritia -u 1001 -G heritia
 
-COPY --from=builder --chown=heritia:heritia /app/node_modules              ./node_modules
-COPY --from=builder --chown=heritia:heritia /app/dist                      ./dist
-# Copie les fichiers .ts originaux Prisma (non compilés) dans dist/src/generated/
-# pour que require("./generated/prisma/client") depuis dist/src/lib/prisma.js les trouve
-COPY --from=builder --chown=heritia:heritia /app/src/generated             ./dist/src/generated
-COPY --from=builder --chown=heritia:heritia /app/prisma                    ./prisma
-COPY --from=builder --chown=heritia:heritia /app/package*.json             ./
+COPY --from=builder --chown=heritia:heritia /app/node_modules  ./node_modules
+COPY --from=builder --chown=heritia:heritia /app/dist          ./dist
+COPY --from=builder --chown=heritia:heritia /app/prisma        ./prisma
+COPY --from=builder --chown=heritia:heritia /app/package*.json ./
 
 USER heritia
 

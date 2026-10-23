@@ -22,6 +22,10 @@ RUN npm ci
 COPY prisma.config.ts ./
 COPY prisma/ ./prisma/
 
+# env() dans prisma.config.ts valide que DATABASE_URL existe au chargement
+# → placeholder requis au build-time (la vraie URL est injectée au runtime)
+ENV DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
+
 # generate écrit dans ./src/generated/prisma (output = "../src/generated/prisma")
 RUN npx prisma generate --config prisma.config.ts
 
