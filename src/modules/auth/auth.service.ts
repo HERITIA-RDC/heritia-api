@@ -7,7 +7,7 @@
 
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
-import type { Prisma } from "../../../generated/prisma/client";
+import type { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import {
   generateAccessToken,
