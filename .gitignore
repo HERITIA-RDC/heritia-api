@@ -1,3 +1,10 @@
+# ── IDE & Agent configs (Kiro, Windsurf, Claude, Cursor…) ─────────────────────
+.kiro/
+.windsurf/
+.agents/
+.claude/
+.cursor/
+
 # ── Dépendances ───────────────────────────────────────────────────────────────
 node_modules/
 

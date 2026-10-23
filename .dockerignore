@@ -4,6 +4,9 @@ dist
 .env.local
 .git
 
-# Exclure l'ancien dossier généré — le Dockerfile le recrée via prisma generate
-src/generated
-generated
+# IDE & Agent configs
+.kiro/
+.windsurf/
+.agents/
+.claude/
+.cursor/
