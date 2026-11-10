@@ -53,7 +53,8 @@ npm run dev
 npm run build && npm start
 ```
 
-L'API est disponible sur `http://localhost:3000`
+L'API est disponible sur `http://localhost:3001`. PostgreSQL est exposé sur
+`localhost:5433` par défaut afin d'éviter les conflits avec une installation locale.
 
 ---
 

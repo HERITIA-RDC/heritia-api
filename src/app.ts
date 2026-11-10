@@ -12,6 +12,7 @@ import morgan from "morgan";
 import { env, getAllowedOrigins } from "./config/env.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { adminRouter } from "./modules/admin/admin.routes.js";
 import { sendError } from "./utils/response.js";
 
 const app = express();
@@ -59,6 +60,7 @@ app.get("/health", (_req, res) => {
 const API = env.API_PREFIX; // "/api/v1"
 
 app.use(`${API}/auth`, authRouter);
+app.use(`${API}/admin`, adminRouter);
 
 // D'autres modules seront montés ici au fur et à mesure :
 // app.use(`${API}/heritage`, heritageRouter);

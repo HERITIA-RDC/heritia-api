@@ -11,8 +11,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
@@ -205,4 +206,39 @@ model PasswordReset {
 
   @@index([token])
   @@map("password_resets")
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MODULE: ADMINISTRATION
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// Stockage persistant des ressources administratives à schéma évolutif.
+/// Les colonnes dédiées permettent le filtrage sans parcourir le document JSON.
+model AdminRecord {
+  id          String   @id @default(cuid())
+  domain      String
+  workspaceId String?
+  ownerUserId String?
+  status      String?
+  data        Json
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([domain, workspaceId])
+  @@index([domain, ownerUserId])
+  @@map("admin_records")
+}
+
+/// Préférences propres à un utilisateur dans un espace de travail.
+model WorkspaceSetting {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String
+  data        Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, workspaceId])
+  @@map("workspace_settings")
 }

@@ -26,7 +26,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U heritia_user -d heritia_db"]
       interval: 10s
@@ -64,14 +64,14 @@ services:
       DATABASE_URL: "postgresql://heritia_user:heritia_pass@postgres:5432/heritia_db?schema=public"
       NODE_ENV: production
     ports:
-      - "3000:3000"
+      - "${PORT:-3001}:${PORT:-3001}"
     depends_on:
       postgres:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${PORT:-3001}/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
