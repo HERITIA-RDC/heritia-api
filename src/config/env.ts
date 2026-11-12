@@ -18,6 +18,9 @@ const envSchema = z.object({
 
   // Database
   DATABASE_URL: z.string().url("DATABASE_URL must be a valid PostgreSQL URL"),
+  HERITIA_DOCS_DATABASE_URL: z
+    .string()
+    .url("HERITIA_DOCS_DATABASE_URL must be a valid PostgreSQL URL"),
 
   // JWT
   JWT_ACCESS_SECRET: z

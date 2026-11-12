@@ -20,7 +20,17 @@ cp .env.example .env
 # Remplir les valeurs dans .env
 ```
 
-### 2. Base de données (Docker)
+### 2. Base documentaire centrale
+
+La base définie dans `heritia-docs/17-technique/database` doit être démarrée en
+premier. Elle crée le réseau privé Docker `heritia-content`.
+
+```bash
+cd ../heritia-docs/17-technique/database
+docker compose up -d
+```
+
+### 3. Base API et services Docker
 
 ```bash
 # Démarrer seulement PostgreSQL en dev
@@ -30,7 +40,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
 docker compose ps
 ```
 
-### 3. Migrations & client Prisma
+### 4. Migrations & client Prisma
 
 ```bash
 # Générer le client Prisma v7 (dans src/generated/prisma/)
@@ -43,7 +53,7 @@ npm run db:migrate
 npm run db:seed
 ```
 
-### 4. Lancer l'API
+### 5. Lancer l'API
 
 ```bash
 # Développement (hot-reload)
@@ -70,6 +80,8 @@ L'API est disponible sur `http://localhost:3001`. PostgreSQL est exposé sur
 | `npm run db:migrate:prod` | Applique les migrations (prod) |
 | `npm run db:studio` | Ouvre Prisma Studio |
 | `npm run db:seed` | Insère les données de base |
+| `npm run content:backfill` | Migre les anciennes contributions vers la base Docs |
+| `npm test` | Vérifie les contrats et transitions éditoriales |
 
 ---
 
@@ -135,6 +147,22 @@ src/
 | `POST` | `/api/v1/auth/reset-password` | — | Nouveau mot de passe |
 | `GET` | `/api/v1/auth/me` | Bearer | Profil connecté |
 | `GET` | `/health` | — | Health check |
+
+## Contenus centralisés
+
+Les routes `/api/v1/admin/contributions` et `/api/v1/admin/expeditions`
+écrivent directement dans la base documentaire. Les ressources publiques sont
+exposées sans authentification :
+
+| Méthode | Route | Contenu |
+|---|---|---|
+| `GET` | `/api/v1/content/contributions` | Contributions publiées sur `WEB` |
+| `GET` | `/api/v1/content/contributions/{idOuSlug}` | Publication précise |
+| `GET` | `/api/v1/content/expeditions` | Expéditions publiées |
+| `GET` | `/api/v1/content/resources/{domain}` | Articles, musée, parcs, Explorer ou chronologie publiés |
+
+Les brouillons, révisions, rejets, archives et notes internes ne sont jamais
+retournés par ces routes publiques.
 
 ---
 

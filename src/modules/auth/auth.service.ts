@@ -244,9 +244,8 @@ export const AuthService = {
    */
   async refresh(dto: RefreshDto): Promise<AuthTokens> {
     // Vérifier la signature JWT d'abord (rapide, pas de DB)
-    let payload;
     try {
-      payload = verifyRefreshToken(dto.refreshToken);
+      verifyRefreshToken(dto.refreshToken);
     } catch {
       throw new UnauthorizedError("Invalid refresh token", "TOKEN_INVALID");
     }

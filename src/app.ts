@@ -13,6 +13,7 @@ import { env, getAllowedOrigins } from "./config/env.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
+import { publicContentRouter } from "./modules/content/public-content.routes.js";
 import { sendError } from "./utils/response.js";
 
 const app = express();
@@ -40,7 +41,7 @@ app.use(
 );
 
 // ── Parsing ───────────────────────────────────────────────────────────────────
-app.use(express.json({ limit: "10kb" })); // Limite la taille du body — sécurité
+app.use(express.json({ limit: "256kb" }));
 
 // ── Logging ───────────────────────────────────────────────────────────────────
 // "combined" en prod (format Apache), "dev" en développement (coloré)
@@ -61,6 +62,7 @@ const API = env.API_PREFIX; // "/api/v1"
 
 app.use(`${API}/auth`, authRouter);
 app.use(`${API}/admin`, adminRouter);
+app.use(`${API}/content`, publicContentRouter);
 
 // D'autres modules seront montés ici au fur et à mesure :
 // app.use(`${API}/heritage`, heritageRouter);

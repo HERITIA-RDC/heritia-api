@@ -35,6 +35,9 @@ COPY src           ./src
 # tsc compile src/ + src/generated/ → dist/src/
 RUN npx tsc
 
+# L'image d'exécution ne conserve que les dépendances nécessaires en production.
+RUN npm prune --omit=dev
+
 
 # ── Stage 2: Runner ───────────────────────────────────────────────────────────
 FROM node:22-alpine AS runner

@@ -13,7 +13,7 @@ export class AppError extends Error {
     super(message);
     this.name = "AppError";
     // Nécessaire pour que instanceof fonctionne correctement avec TypeScript
-    Object.setPrototypeOf(this, AppError.prototype);
+    Object.setPrototypeOf(this, new.target.prototype);
   }
 }
 
@@ -58,5 +58,12 @@ export class InternalServerError extends AppError {
   constructor(message = "Internal server error") {
     super(500, message, "INTERNAL_ERROR");
     this.name = "InternalServerError";
+  }
+}
+
+export class ServiceUnavailableError extends AppError {
+  constructor(message = "Service unavailable", code = "SERVICE_UNAVAILABLE") {
+    super(503, message, code);
+    this.name = "ServiceUnavailableError";
   }
 }

@@ -8,6 +8,10 @@ import "dotenv/config"; // Charger .env AVANT tout import qui lit process.env
 import { env } from "./config/env.js";
 import { app } from "./app.js";
 import { prisma, disconnectPrisma } from "./lib/prisma.js";
+import {
+  checkDocsDatabase,
+  disconnectDocsDatabase,
+} from "./lib/docs-database.js";
 
 const PORT = env.PORT;
 
@@ -16,8 +20,11 @@ const PORT = env.PORT;
 async function bootstrap(): Promise<void> {
   try {
     // Vérifier la connexion DB avant d'accepter du trafic
-    await prisma.$queryRaw`SELECT 1`;
-    console.log("✅ Database connected");
+    await Promise.all([
+      prisma.$queryRaw`SELECT 1`,
+      checkDocsDatabase(),
+    ]);
+    console.log("Bases API et documentaire connectées");
 
     const server = app.listen(PORT, () => {
       console.log(`🚀 Heritia API running on port ${PORT}`);
@@ -37,8 +44,11 @@ async function bootstrap(): Promise<void> {
         console.log("HTTP server closed");
 
         // Fermer la connexion DB proprement
-        await disconnectPrisma();
-        console.log("Database disconnected");
+        await Promise.all([
+          disconnectPrisma(),
+          disconnectDocsDatabase(),
+        ]);
+        console.log("Connexions aux bases fermées");
 
         process.exit(0);
       });

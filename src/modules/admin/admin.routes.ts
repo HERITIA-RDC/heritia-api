@@ -7,13 +7,15 @@ import { sendSuccess } from "../../utils/response.js";
 import {
   asObject,
   createRecord,
-  getRecord,
   getWorkspaceSettings,
   listRecords,
   saveWorkspaceSettings,
   updateRecord,
   type JsonObject,
 } from "./admin.repository.js";
+import { contributionRouter } from "../content/contribution.routes.js";
+import { expeditionRouter } from "../content/expedition.routes.js";
+import { createPublishedResourceRouter } from "../content/published-resource.routes.js";
 
 const router = Router();
 
@@ -56,13 +58,6 @@ function actorFrom(req: Request): Actor {
   };
 }
 
-function sourceType(workspaceType: string): string {
-  if (workspaceType === "HERITIA") return "HERITIA";
-  if (workspaceType === "EXPERT") return "EXPERT";
-  if (workspaceType === "COMMUNITY") return "COMMUNITY";
-  return "INSTITUTION";
-}
-
 function page(items: readonly JsonObject[]): { items: readonly JsonObject[] } {
   return { items };
 }
@@ -95,172 +90,15 @@ async function recordActivity(
   });
 }
 
-async function createContribution(req: Request): Promise<JsonObject> {
-  const actor = actorFrom(req);
-  const input = asObject(req.body?.data);
-  const now = new Date().toISOString();
-  const item = await createRecord({
-    domain: "contributions",
-    workspaceId: actor.workspaceId,
-    ownerUserId: actor.userId,
-    status: "DRAFT",
-    data: {
-      ...input,
-      contributorId: actor.userId,
-      contributorName: actor.name,
-      institution: actor.workspaceName,
-      workspaceId: actor.workspaceId,
-      workspaceName: actor.workspaceName,
-      status: "DRAFT",
-      priority: "NORMAL",
-      provenance: {
-        sourceType: sourceType(actor.workspaceType),
-        sourceId: actor.workspaceId,
-        sourceName: actor.workspaceName,
-        authorId: actor.userId,
-        authorName: actor.name,
-        workspaceId: actor.workspaceId,
-        workspaceName: actor.workspaceName,
-        createdById: actor.userId,
-        createdByName: actor.name,
-      },
-      history: [{
-        id: crypto.randomUUID(),
-        action: "Création",
-        actor: actor.name,
-        actorId: actor.userId,
-        workspaceId: actor.workspaceId,
-        timestamp: now,
-      }],
-      createdAt: now,
-    },
-  });
-  await recordActivity(
-    actor,
-    "Création",
-    "contribution",
-    text(item["id"]),
-    text(item["title"], "Contribution"),
-  );
-  return item;
-}
-
-async function createExpedition(req: Request): Promise<JsonObject> {
-  const actor = actorFrom(req);
-  const input = asObject(req.body?.data);
-  const now = new Date().toISOString();
-  const item = await createRecord({
-    domain: "expeditions",
-    workspaceId: actor.workspaceId,
-    ownerUserId: actor.userId,
-    status: "DRAFT",
-    data: {
-      ...input,
-      organizer: actor.workspaceName,
-      lifecycle: "UPCOMING",
-      participants: [],
-      status: "DRAFT",
-      provenance: {
-        sourceType: sourceType(actor.workspaceType),
-        sourceId: actor.workspaceId,
-        sourceName: actor.workspaceName,
-        authorId: actor.userId,
-        authorName: actor.name,
-        workspaceId: actor.workspaceId,
-        workspaceName: actor.workspaceName,
-        createdById: actor.userId,
-        createdByName: actor.name,
-      },
-      createdAt: now,
-    },
-  });
-  await recordActivity(
-    actor,
-    "Création",
-    "expedition",
-    text(item["id"]),
-    text(item["title"], "Expédition"),
-  );
-  return item;
-}
-
-async function transitionRecord(
-  req: Request,
-  domain: "contributions" | "expeditions",
-  status: string,
-): Promise<JsonObject> {
-  const actor = actorFrom(req);
-  const now = new Date().toISOString();
-  const id = text(req.params["id"]);
-  const comment = text(req.body?.comment);
-  const item = await updateRecord(domain, id, (current) => {
-    const previousStatus = text(current["status"], "DRAFT");
-    const provenance = asObject(current["provenance"]);
-    const history = Array.isArray(current["history"])
-      ? current["history"]
-      : [];
-    const next: JsonObject = {
-      ...current,
-      status,
-      ...(domain === "contributions"
-        ? {
-            history: [...history, {
-              id: crypto.randomUUID(),
-              action: status,
-              actor: actor.name,
-              actorId: actor.userId,
-              workspaceId: actor.workspaceId,
-              timestamp: now,
-              ...(comment ? { comment } : {}),
-            }],
-          }
-        : {}),
-    };
-    if (status === "SUBMITTED") {
-      next["submittedAt"] = now;
-      next["provenance"] = {
-        ...provenance,
-        submittedById: actor.userId,
-        submittedByName: actor.name,
-        submittedAt: now,
-      };
-    }
-    if (status === "APPROVED" && domain === "contributions") {
-      next["centralValidation"] = {
-        validatedById: actor.userId,
-        validatedByName: actor.name,
-        validatedAt: now,
-      };
-    }
-    if (status === "PUBLISHED") {
-      const validation = asObject(next["centralValidation"]);
-      next["officialPublication"] = {
-        publisherId: "heritia",
-        publisherName: "HERITIA",
-        validatedById: text(validation["validatedById"], actor.userId),
-        validatedByName: text(validation["validatedByName"], actor.name),
-        validatedAt: text(validation["validatedAt"], now),
-        publishedById: actor.userId,
-        publishedByName: actor.name,
-        publishedAt: now,
-        visibleOnWeb: true,
-      };
-    }
-    if (status === "ARCHIVED") next["archivedFromStatus"] = previousStatus;
-    return next;
-  }, status);
-  await recordActivity(
-    actor,
-    status,
-    domain === "contributions" ? "contribution" : "expedition",
-    id,
-    text(item["title"], domain),
-  );
-  return item;
-}
-
 // L'actualisation temps réel sera sécurisée par cookie HTTP-only dans une étape dédiée.
 router.get("/events", (_req, res) => res.status(204).end());
+router.use("/contributions", contributionRouter);
+router.use("/expeditions", expeditionRouter);
+router.use("/articles", createPublishedResourceRouter("articles"));
+router.use("/museum", createPublishedResourceRouter("museum"));
+router.use("/parks", createPublishedResourceRouter("parks"));
+router.use("/explorer", createPublishedResourceRouter("explorer"));
+router.use("/chronology", createPublishedResourceRouter("chronology"));
 router.use(authenticate, requireRole("ADMIN"));
 
 router.get("/users", asyncRoute(async (_req, res) => {
@@ -618,99 +456,9 @@ router.patch("/internal-admins/:id/permissions", asyncRoute(async (req, res) => 
   ));
 }));
 
-router.get("/contributions", asyncRoute(async (req, res) => {
-  const workspaceId = text(req.query["workspaceId"]);
-  sendSuccess(res, page(await listRecords(
-    "contributions",
-    workspaceId ? { workspaceId } : {},
-  )));
-}));
-
-router.get("/contributions/:id", asyncRoute(async (req, res) => {
-  sendSuccess(res, await getRecord("contributions", text(req.params["id"])));
-}));
-
-router.post("/contributions", asyncRoute(async (req, res) => {
-  sendSuccess(res, await createContribution(req), undefined, 201);
-}));
-
-router.patch("/contributions/:id", asyncRoute(async (req, res) => {
-  const actor = actorFrom(req);
-  const input = asObject(req.body?.data);
-  const id = text(req.params["id"]);
-  const item = await updateRecord(
-    "contributions",
-    id,
-    (current) => ({ ...current, ...input }),
-  );
-  await recordActivity(actor, "Modification", "contribution", id, text(item["title"]));
-  sendSuccess(res, item);
-}));
-
-const contributionTransitions: Readonly<Record<string, string>> = {
-  "submit": "SUBMITTED",
-  "start-review": "UNDER_REVIEW",
-  "request-revision": "REVISION_REQUIRED",
-  "approve": "APPROVED",
-  "publish": "PUBLISHED",
-  "reject": "REJECTED",
-  "archive": "ARCHIVED",
-};
-
-for (const [path, status] of Object.entries(contributionTransitions)) {
-  router.post(`/contributions/:id/${path}`, asyncRoute(async (req, res) => {
-    sendSuccess(res, await transitionRecord(req, "contributions", status));
-  }));
-}
-
-router.post("/contributions/:id/restore", asyncRoute(async (req, res) => {
-  const current = await getRecord("contributions", text(req.params["id"]));
-  const status = text(current["archivedFromStatus"], "DRAFT");
-  sendSuccess(res, await transitionRecord(req, "contributions", status));
-}));
-
-router.get("/expeditions", asyncRoute(async (req, res) => {
-  const workspaceId = text(req.query["workspaceId"]);
-  sendSuccess(res, page(await listRecords(
-    "expeditions",
-    workspaceId ? { workspaceId } : {},
-  )));
-}));
-
-router.get("/expeditions/:id", asyncRoute(async (req, res) => {
-  sendSuccess(res, await getRecord("expeditions", text(req.params["id"])));
-}));
-
-router.post("/expeditions", asyncRoute(async (req, res) => {
-  sendSuccess(res, await createExpedition(req), undefined, 201);
-}));
-
-router.patch("/expeditions/:id", asyncRoute(async (req, res) => {
-  const actor = actorFrom(req);
-  const input = asObject(req.body?.data);
-  const id = text(req.params["id"]);
-  const item = await updateRecord(
-    "expeditions",
-    id,
-    (current) => ({ ...current, ...input }),
-  );
-  await recordActivity(actor, "Modification", "expedition", id, text(item["title"]));
-  sendSuccess(res, item);
-}));
-
-for (const [path, status] of Object.entries(contributionTransitions)) {
-  router.post(`/expeditions/:id/${path}`, asyncRoute(async (req, res) => {
-    sendSuccess(res, await transitionRecord(req, "expeditions", status));
-  }));
-}
 
 const genericDomains = new Set([
   "verification",
-  "articles",
-  "museum",
-  "parks",
-  "explorer",
-  "chronology",
   "moderation",
 ]);
 

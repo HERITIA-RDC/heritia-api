@@ -15,7 +15,9 @@ import { env } from "../config/env.js";
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   // ── 1. Erreurs Zod (validation des inputs) ────────────────────────────────
   if (err instanceof ZodError) {
-    const messages = err.errors.map((e) => `${e.path.join(".")}: ${e.message}`);
+    const messages = err.issues.map((issue) =>
+      `${issue.path.join(".")}: ${issue.message}`,
+    );
     sendError(res, messages.join(", "), "VALIDATION_ERROR", 400);
     return;
   }

@@ -33,7 +33,9 @@ const PERMISSIONS = [
   // Contenu
   { name: "content:read", description: "Read published content" },
   { name: "content:write", description: "Create and edit content" },
+  { name: "content:review", description: "Review and approve content" },
   { name: "content:publish", description: "Publish content" },
+  { name: "content:archive", description: "Archive and restore content" },
   { name: "content:delete", description: "Delete content" },
   // Héritage
   { name: "heritage:read", description: "View heritage data" },
@@ -48,7 +50,7 @@ const PERMISSIONS = [
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   ADMIN: PERMISSIONS.map((p) => p.name), // Admin a tout
   MODERATOR: ["user:read", "user:ban", "content:read", "community:read", "community:moderate"],
-  EDITOR: ["content:read", "content:write", "content:publish", "heritage:read", "heritage:write", "community:read", "community:write"],
+  EDITOR: ["content:read", "content:write", "content:review", "heritage:read", "heritage:write", "community:read", "community:write"],
   CONTRIBUTOR: ["content:read", "content:write", "heritage:read", "community:read", "community:write"],
   LEARNER: ["content:read", "heritage:read", "community:read", "community:write"],
 };

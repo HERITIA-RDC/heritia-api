@@ -4,7 +4,7 @@
 
 import type { Request, Response, NextFunction } from "express";
 import { verifyAccessToken, type AccessTokenPayload } from "../lib/jwt.js";
-import { UnauthorizedError } from "../utils/errors.js";
+import { ForbiddenError, UnauthorizedError } from "../utils/errors.js";
 
 // ── Augmentation du type Request d'Express ───────────────────────────────────
 // Permet d'accéder à req.user dans les routes protégées sans cast
@@ -59,7 +59,7 @@ export function requireRole(...allowedRoles: string[]) {
     const hasRole = req.user.roles.some((role) => allowedRoles.includes(role));
 
     if (!hasRole) {
-      throw new UnauthorizedError(
+      throw new ForbiddenError(
         `Required role: ${allowedRoles.join(" or ")}`,
         "INSUFFICIENT_ROLE",
       );
