@@ -110,6 +110,7 @@ const expeditionPrerequisitesSchema = z.object({
 
 const expeditionStepSchema = z.object({
   id: z.string().min(1).max(120),
+  kind: z.enum(["orientation", "reading", "exploration", "reflection"]).optional(),
   title: z.string().trim().min(2).max(240),
   description: z.string().trim().min(2).max(2_000),
   location: z.string().max(240).optional(),
@@ -124,6 +125,12 @@ const expeditionStepSchema = z.object({
   placeId: z.string().max(200).optional(),
   reward: z.string().max(500).optional(),
   unlockCondition: z.string().max(500).optional(),
+  attachments: z.array(z.object({
+    id: z.string().min(1).max(120),
+    kind: z.enum(["BOOK", "VIDEO", "LINK", "IMAGE"]),
+    title: z.string().trim().min(2).max(240),
+    url: z.string().url().regex(/^https?:\/\//).max(1_000),
+  }).strict()).optional(),
 }).strict();
 
 const expeditionRewardSchema = z.object({
@@ -139,7 +146,8 @@ export const expeditionDraftSchema = z.object({
   title: z.string().trim().min(3).max(240),
   subtitle: z.string().trim().min(3).max(320),
   description: z.string().trim().min(10).max(50_000),
-  coverName: z.string().max(500),
+  coverName: z.string().max(1_000),
+  coverImages: z.array(z.string().url().regex(/^https?:\/\//).max(1_000)).max(3).optional(),
   category: z.string().trim().min(2).max(160),
   type: z.string().trim().min(2).max(120),
   difficulty: z.enum(["BEGINNER", "INTERMEDIATE", "ADVANCED"]),
@@ -156,14 +164,26 @@ export const expeditionDraftSchema = z.object({
   steps: z.array(expeditionStepSchema).min(1).max(100),
   reward: expeditionRewardSchema,
 }).strict().superRefine((value, ctx) => {
+  if (new Set(value.steps.map((step) => step.id)).size !== value.steps.length) {
+    ctx.addIssue({ code: "custom", path: ["steps"], message: "Chaque étape doit avoir un identifiant unique." });
+  }
+  for (const [index, step] of value.steps.entries()) {
+    const attachments = step.attachments ?? [];
+    if (new Set(attachments.map((attachment) => attachment.id)).size !== attachments.length) {
+      ctx.addIssue({ code: "custom", path: ["steps", index, "attachments"], message: "Chaque ressource doit avoir un identifiant unique." });
+    }
+  }
+  if (value.coverImages && new Set(value.coverImages).size !== value.coverImages.length) {
+    ctx.addIssue({ code: "custom", path: ["coverImages"], message: "Les images de couverture doivent être distinctes." });
+  }
   if (value.endDate < value.startDate) {
     ctx.addIssue({ code: "custom", path: ["endDate"], message: "La fin doit suivre le début." });
   }
   if (value.registrationEnd < value.registrationStart) {
     ctx.addIssue({ code: "custom", path: ["registrationEnd"], message: "La clôture doit suivre l’ouverture." });
   }
-  if (value.registrationEnd > value.startDate) {
-    ctx.addIssue({ code: "custom", path: ["registrationEnd"], message: "Les inscriptions doivent fermer avant le début." });
+  if (value.registrationEnd >= value.startDate) {
+    ctx.addIssue({ code: "custom", path: ["registrationEnd"], message: "Les inscriptions doivent fermer avant la date de début de l’expédition." });
   }
 });
 

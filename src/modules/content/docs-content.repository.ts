@@ -321,6 +321,7 @@ export async function listContributions(filters: {
   const search = filters.search?.toLocaleLowerCase("fr").trim();
   return result.rows
     .map(contributionFromRow)
+    .filter((item) => !item["trashedAt"])
     .filter((item) => !filters.workspaceId || item["workspaceId"] === filters.workspaceId)
     .filter((item) => !filters.status || item["status"] === filters.status)
     .filter((item) => !filters.type || item["type"] === filters.type)
@@ -337,7 +338,9 @@ export async function listContributions(filters: {
 export async function getContribution(externalId: string): Promise<JsonObject> {
   const result = await queryDocs<ContributionRow>(`
     ${contributionSelect}
-    WHERE i."externalId" = $1 AND r.payload->>'resourceKind' = 'CONTRIBUTION'
+    WHERE i."externalId" = $1
+      AND r.payload->>'resourceKind' = 'CONTRIBUTION'
+      AND r.payload->>'trashedAt' IS NULL
   `, [externalId]);
   const row = result.rows[0];
   if (!row) throw new NotFoundError("Contribution");
@@ -505,6 +508,9 @@ export async function restoreContribution(
       throw new BadRequestError("Seule une contribution archivée peut être restaurée.", "INVALID_STATUS_TRANSITION");
     }
     const previous = asObject(row.payload);
+    if (previous["trashedAt"]) {
+      throw new BadRequestError("Restaurez d’abord cette contribution depuis la corbeille.", "CONTRIBUTION_IN_TRASH");
+    }
     const archivedFrom = previous["archivedFromStatus"];
     const allowed: ContributionStatus[] = ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "REVISION_REQUIRED", "APPROVED", "PUBLISHED", "REJECTED"];
     const status = typeof archivedFrom === "string" && allowed.includes(archivedFrom as ContributionStatus)
@@ -532,6 +538,128 @@ export async function restoreContribution(
     if (status === "PUBLISHED") await upsertWebPublication(client, row, revisionId, actorId);
     await insertAudit(client, actorId, "UPDATE", externalId, { restoredTo: status, version });
     return contributionFromRow(await loadContribution(client, externalId));
+  });
+}
+
+export async function trashContribution(
+  externalId: string,
+  actor: ContentActor,
+  expectedVersion?: number,
+): Promise<JsonObject> {
+  return withDocsTransaction(async (client) => {
+    const row = await loadContribution(client, externalId, true);
+    assertVersion(row, expectedVersion);
+    const currentStatus = contributionStatusByDocs[row.workflow_status] ?? "DRAFT";
+    if (currentStatus !== "ARCHIVED") {
+      throw new BadRequestError(
+        "Seule une contribution archivée peut être envoyée à la corbeille.",
+        "CONTRIBUTION_NOT_ARCHIVED",
+      );
+    }
+    const previous = asObject(row.payload);
+    if (previous["trashedAt"]) {
+      throw new ConflictError("Cette contribution se trouve déjà dans la corbeille.", "CONTRIBUTION_ALREADY_TRASHED");
+    }
+    const actorId = await ensureIdentity(client, actor);
+    const version = row.latest_version + 1;
+    const payload: JsonObject = {
+      ...previous,
+      status: "ARCHIVED",
+      trashedAt: new Date().toISOString(),
+      trashedById: actor.userId,
+      trashedByName: actor.name,
+      history: withHistory(previous, historyEvent("MISE EN CORBEILLE", actor)),
+    };
+    await insertRevision(client, {
+      itemId: row.item_id,
+      externalId: `${externalId}:v${version}`,
+      version,
+      status: "ARCHIVED",
+      payload,
+      actorId,
+      submittedAt: iso(row.submitted_at),
+      approvedAt: iso(row.approved_at),
+    });
+    await client.query(
+      `UPDATE "EditorialItem" SET "latestVersion" = $2, "updatedAt" = NOW() WHERE id = $1`,
+      [row.item_id, version],
+    );
+    await client.query(`DELETE FROM "PublicationTarget" WHERE "itemId" = $1`, [row.item_id]);
+    await insertAudit(client, actorId, "ARCHIVE", externalId, { movedToTrash: true, version });
+    return contributionFromRow(await loadContribution(client, externalId));
+  });
+}
+
+export async function isContributionTrashed(externalId: string): Promise<boolean> {
+  const result = await queryDocs<ContributionRow>(`
+    ${contributionSelect}
+    WHERE i."externalId" = $1
+      AND r.payload->>'resourceKind' = 'CONTRIBUTION'
+  `, [externalId]);
+  return Boolean(result.rows[0] && asObject(result.rows[0].payload)["trashedAt"]);
+}
+
+export async function restoreTrashedContribution(
+  externalId: string,
+  actor: ContentActor,
+): Promise<JsonObject> {
+  return withDocsTransaction(async (client) => {
+    const row = await loadContribution(client, externalId, true);
+    const previous = asObject(row.payload);
+    if (!previous["trashedAt"]) {
+      throw new ConflictError("Cette contribution n’est plus dans la corbeille.", "CONTRIBUTION_NOT_TRASHED");
+    }
+    const actorId = await ensureIdentity(client, actor);
+    const version = row.latest_version + 1;
+    const payload: JsonObject = {
+      ...previous,
+      status: "ARCHIVED",
+      history: withHistory(previous, historyEvent("RESTAURATION DEPUIS LA CORBEILLE", actor)),
+    };
+    delete payload["trashedAt"];
+    delete payload["trashedById"];
+    delete payload["trashedByName"];
+    await insertRevision(client, {
+      itemId: row.item_id,
+      externalId: `${externalId}:v${version}`,
+      version,
+      status: "ARCHIVED",
+      payload,
+      actorId,
+      submittedAt: iso(row.submitted_at),
+      approvedAt: iso(row.approved_at),
+    });
+    await client.query(
+      `UPDATE "EditorialItem" SET "latestVersion" = $2, "updatedAt" = NOW() WHERE id = $1`,
+      [row.item_id, version],
+    );
+    await insertAudit(client, actorId, "UPDATE", externalId, { restoredFromTrash: true, version });
+    return contributionFromRow(await loadContribution(client, externalId));
+  });
+}
+
+export async function destroyTrashedContribution(externalId: string): Promise<boolean> {
+  return withDocsTransaction(async (client) => {
+    const result = await client.query<{ item_id: string; payload: unknown }>(`
+      SELECT i.id AS item_id, r.payload
+      FROM "EditorialItem" i
+      JOIN "ContentRevision" r
+        ON r."itemId" = i.id AND r.version = i."latestVersion"
+      WHERE i."externalId" = $1
+        AND r.payload->>'resourceKind' = 'CONTRIBUTION'
+      FOR UPDATE OF i
+    `, [externalId]);
+    const row = result.rows[0];
+    if (!row) return false;
+    if (!asObject(row.payload)["trashedAt"]) {
+      throw new ConflictError(
+        "Cette contribution n’est pas dans la corbeille et ne peut pas être supprimée définitivement.",
+        "CONTRIBUTION_NOT_TRASHED",
+      );
+    }
+    await client.query(`DELETE FROM "PublicationTarget" WHERE "itemId" = $1`, [row.item_id]);
+    await client.query(`DELETE FROM "EditorialItem" WHERE id = $1`, [row.item_id]);
+    return true;
   });
 }
 

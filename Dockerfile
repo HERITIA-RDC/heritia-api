@@ -45,7 +45,8 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 
 RUN addgroup -g 1001 -S heritia && \
-    adduser -S heritia -u 1001 -G heritia
+    adduser -S heritia -u 1001 -G heritia && \
+    mkdir -p /app/media && chown -R heritia:heritia /app/media
 
 COPY --from=builder --chown=heritia:heritia /app/node_modules  ./node_modules
 COPY --from=builder --chown=heritia:heritia /app/dist          ./dist

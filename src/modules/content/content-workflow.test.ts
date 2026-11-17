@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BadRequestError } from "../../utils/errors.js";
-import { contributionDraftSchema } from "./content.schema.js";
+import { contributionDraftSchema, expeditionDraftSchema } from "./content.schema.js";
 import { transitionFor } from "./content-workflow.js";
+import { weeklyTreasureDraftSchema, weekStartAt } from "./weekly-treasure.schema.js";
 
 const validDraft = {
   title: "Contribution de test",
@@ -39,6 +40,73 @@ test("le contrat refuse un slug non normalisé", () => {
     contributionDraftSchema.safeParse({ ...validDraft, slug: "Slug Invalide" }).success,
     false,
   );
+});
+
+const expeditionDraft = {
+  title: "Expédition de test",
+  subtitle: "Parcours documentaire en RDC",
+  description: "Un parcours de test avec plusieurs ressources documentaires.",
+  coverName: "https://example.org/couverture.jpg",
+  coverImages: ["https://example.org/couverture.jpg"],
+  category: "Patrimoine",
+  type: "CULTURAL_JOURNEY",
+  difficulty: "BEGINNER",
+  estimatedDuration: "2 h",
+  startDate: "2026-12-01",
+  endDate: "2026-12-02",
+  registrationStart: "2026-11-14",
+  registrationEnd: "2026-11-30",
+  location: "Kinshasa",
+  mode: "HYBRID",
+  participantLimit: 25,
+  audience: "Familles",
+  prerequisites: {},
+  steps: [{
+    id: "step-1",
+    title: "Lecture des sources",
+    description: "Explorer les documents.",
+    content: "Lire et comparer les sources.",
+    task: "Résumer les sources.",
+    checkpoint: "Résumé terminé.",
+    latitude: -4.325,
+    longitude: 15.322,
+    attachments: Array.from({ length: 25 }, (_, index) => ({
+      id: `document-${index + 1}`,
+      kind: "BOOK",
+      title: `Document ${index + 1}`,
+      url: `https://example.org/document-${index + 1}.pdf`,
+    })),
+  }],
+  reward: { points: 100, progression: 10 },
+} as const;
+
+test("une étape peut contenir plus de vingt documents", () => {
+  assert.equal(expeditionDraftSchema.safeParse(expeditionDraft).success, true);
+});
+
+test("les inscriptions doivent se terminer avant le début de l’expédition", () => {
+  assert.equal(expeditionDraftSchema.safeParse({ ...expeditionDraft, registrationEnd: expeditionDraft.startDate }).success, false);
+});
+
+const treasureDraft = {
+  title: "Une archive à découvrir",
+  description: "Cette capsule présente une source historique à vérifier.",
+  story: "La notice explique ce que montre la source et distingue le document de son interprétation.",
+  imageUrl: "https://example.org/archive.jpg",
+  sourceDate: "vers 1900",
+  sourcePlace: "Kinshasa",
+  sourceReference: "Catalogue des archives HERITIA, notice de test",
+};
+
+test("un trésor hebdomadaire doit contenir une image et une référence", () => {
+  assert.equal(weeklyTreasureDraftSchema.safeParse(treasureDraft).success, true);
+  assert.equal(weeklyTreasureDraftSchema.safeParse({ ...treasureDraft, sourceReference: "" }).success, false);
+  assert.equal(weeklyTreasureDraftSchema.safeParse({ ...treasureDraft, imageUrl: "javascript:alert(1)" }).success, false);
+});
+
+test("la semaine éditoriale commence le lundi UTC", () => {
+  assert.equal(weekStartAt(new Date("2026-11-15T23:59:00Z")).toISOString(), "2026-11-09T00:00:00.000Z");
+  assert.equal(weekStartAt(new Date("2026-11-16T00:00:00Z")).toISOString(), "2026-11-16T00:00:00.000Z");
 });
 
 test("le workflow autorise le parcours éditorial nominal", () => {

@@ -14,6 +14,7 @@ import { errorHandler } from "./middlewares/errorHandler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { publicContentRouter } from "./modules/content/public-content.routes.js";
+import { mediaDirectory } from "./modules/content/media.routes.js";
 import { sendError } from "./utils/response.js";
 
 const app = express();
@@ -41,11 +42,22 @@ app.use(
 );
 
 // ── Parsing ───────────────────────────────────────────────────────────────────
-app.use(express.json({ limit: "256kb" }));
+app.use(express.json({ limit: "5mb" }));
 
 // ── Logging ───────────────────────────────────────────────────────────────────
 // "combined" en prod (format Apache), "dev" en développement (coloré)
 app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+
+app.use("/media", express.static(mediaDirectory, {
+  index: false,
+  dotfiles: "deny",
+  maxAge: "1y",
+  immutable: true,
+  setHeaders(res) {
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+  },
+}));
 
 // ── Health check ──────────────────────────────────────────────────────────────
 // Utilisé par Docker HEALTHCHECK et les load balancers

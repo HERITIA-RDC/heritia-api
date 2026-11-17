@@ -10,6 +10,7 @@ node_modules/
 
 # ── Build ─────────────────────────────────────────────────────────────────────
 dist/
+media/
 
 # ── Variables d'environnement (NE JAMAIS committer) ───────────────────────────
 .env

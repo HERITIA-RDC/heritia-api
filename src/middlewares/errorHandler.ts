@@ -13,6 +13,10 @@ import { env } from "../config/env.js";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  if (err?.type === "entity.too.large") {
+    sendError(res, "Le fichier dépasse la taille autorisée.", "MEDIA_TOO_LARGE", 413);
+    return;
+  }
   // ── 1. Erreurs Zod (validation des inputs) ────────────────────────────────
   if (err instanceof ZodError) {
     const messages = err.issues.map((issue) =>

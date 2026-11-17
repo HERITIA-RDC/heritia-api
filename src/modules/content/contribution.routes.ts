@@ -4,6 +4,7 @@ import { authenticate } from "../../middlewares/authenticate.js";
 import { requirePermission } from "../../middlewares/requirePermission.js";
 import { BadRequestError, ForbiddenError } from "../../utils/errors.js";
 import { sendSuccess } from "../../utils/response.js";
+import { moveContributionToTrash } from "../admin/trash.service.js";
 import { parseContributionDraft, parseVersion } from "./content.schema.js";
 import {
   createContribution,
@@ -99,6 +100,17 @@ router.patch("/:id", requirePermission("content:write"), asyncRoute(async (req, 
     parseVersion(req.body?.version),
   );
   sendSuccess(res, item);
+}));
+
+router.delete("/:id", requirePermission("content:delete"), asyncRoute(async (req, res) => {
+  const id = String(req.params["id"] ?? "");
+  const item = await getContribution(id);
+  const trash = await moveContributionToTrash(
+    item,
+    await actorFrom(req),
+    parseVersion(req.body?.version),
+  );
+  sendSuccess(res, { trashed: true, trashId: trash.id });
 }));
 
 for (const [action, transition] of Object.entries(contributionTransitions)) {

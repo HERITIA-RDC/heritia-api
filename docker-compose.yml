@@ -66,6 +66,8 @@ services:
       NODE_ENV: production
     ports:
       - "${PORT:-3001}:${PORT:-3001}"
+    volumes:
+      - heritia_media_data:/app/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,6 +86,7 @@ services:
 volumes:
   postgres_data:
     name: heritia_postgres_data
+  heritia_media_data:
 
 networks:
   heritia-content:

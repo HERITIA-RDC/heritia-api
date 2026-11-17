@@ -62,6 +62,7 @@ model User {
   roles             UserRole[]
   emailVerifications EmailVerification[]
   passwordResets    PasswordReset[]
+  weeklyTreasures   WeeklyTreasure[]
 
   @@map("users") // nom de table en snake_case en DB
 }
@@ -228,6 +229,35 @@ model AdminRecord {
   @@index([domain, workspaceId])
   @@index([domain, ownerUserId])
   @@map("admin_records")
+}
+
+/// Capsule éditoriale hebdomadaire, une par auteur et par semaine UTC.
+model WeeklyTreasure {
+  id                String    @id @default(cuid())
+  authorId          String
+  authorName        String
+  workspaceId       String
+  workspaceName     String
+  title             String
+  description       String
+  story             String
+  imageUrl          String
+  sourceDate        String
+  sourcePlace       String
+  sourceReference   String
+  linkedArticleSlug String?
+  weekStart         DateTime  @db.Date
+  status            String    @default("DRAFT")
+  publishedAt       DateTime?
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([authorId, weekStart])
+  @@index([status, weekStart])
+  @@map("weekly_treasures")
 }
 
 /// Préférences propres à un utilisateur dans un espace de travail.

@@ -14,8 +14,11 @@ import {
   publishedResourceDomains,
   type PublishedResourceDomain,
 } from "./docs-resource.repository.js";
+import { weeklyTreasurePublicRouter } from "./weekly-treasure.routes.js";
+import { getPublicHeritiaStats } from "./public-stats.service.js";
 
 const router = Router();
+router.use("/weekly-treasures", weeklyTreasurePublicRouter);
 
 const asyncRoute = (
   handler: (req: Request, res: Parameters<RequestHandler>[1]) => Promise<void>,
@@ -31,6 +34,11 @@ function positiveInteger(value: unknown, fallback: number, maximum: number): num
   }
   return parsed;
 }
+
+router.get("/stats", asyncRoute(async (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  sendSuccess(res, await getPublicHeritiaStats());
+}));
 
 router.get("/contributions", asyncRoute(async (req, res) => {
   const result = await listPublishedContributions({

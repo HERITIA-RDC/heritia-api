@@ -15,6 +15,9 @@ import {
 } from "./admin.repository.js";
 import { contributionRouter } from "../content/contribution.routes.js";
 import { expeditionRouter } from "../content/expedition.routes.js";
+import { mediaRouter } from "../content/media.routes.js";
+import { weeklyTreasureAdminRouter } from "../content/weekly-treasure.routes.js";
+import { trashRouter } from "./trash.routes.js";
 import { createPublishedResourceRouter } from "../content/published-resource.routes.js";
 
 const router = Router();
@@ -94,6 +97,9 @@ async function recordActivity(
 router.get("/events", (_req, res) => res.status(204).end());
 router.use("/contributions", contributionRouter);
 router.use("/expeditions", expeditionRouter);
+router.use("/media", mediaRouter);
+router.use("/weekly-treasures", weeklyTreasureAdminRouter);
+router.use("/trash", trashRouter);
 router.use("/articles", createPublishedResourceRouter("articles"));
 router.use("/museum", createPublishedResourceRouter("museum"));
 router.use("/parks", createPublishedResourceRouter("parks"));
