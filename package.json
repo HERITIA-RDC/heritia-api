@@ -13,7 +13,7 @@
     "db:studio": "prisma studio --config prisma.config.ts",
     "db:seed": "tsx src/database/seed.ts",
     "content:backfill": "tsx src/scripts/backfill-docs-content.ts",
-    "test": "tsx --test src/modules/content/content-workflow.test.ts",
+    "test": "tsx --test src/modules/content/content-workflow.test.ts src/modules/admin-access/admin-access.test.ts",
     "lint": "eslint src --ext .ts",
     "lint:fix": "eslint src --ext .ts --fix",
     "typecheck": "tsc --noEmit"

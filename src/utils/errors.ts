@@ -54,6 +54,27 @@ export class ConflictError extends AppError {
   }
 }
 
+export class PayloadTooLargeError extends AppError {
+  constructor(message = "Payload too large", code = "PAYLOAD_TOO_LARGE") {
+    super(413, message, code);
+    this.name = "PayloadTooLargeError";
+  }
+}
+
+export class UnprocessableEntityError extends AppError {
+  constructor(message = "Unprocessable entity", code = "UNPROCESSABLE_ENTITY") {
+    super(422, message, code);
+    this.name = "UnprocessableEntityError";
+  }
+}
+
+export class TooManyRequestsError extends AppError {
+  constructor(message = "Too many requests", code = "RATE_LIMIT_EXCEEDED") {
+    super(429, message, code);
+    this.name = "TooManyRequestsError";
+  }
+}
+
 export class InternalServerError extends AppError {
   constructor(message = "Internal server error") {
     super(500, message, "INTERNAL_ERROR");

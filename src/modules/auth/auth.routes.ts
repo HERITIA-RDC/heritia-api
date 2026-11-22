@@ -19,5 +19,6 @@ router.post("/reset-password", AuthController.resetPassword);
 
 // ── Routes protégées ──────────────────────────────────────────────────────────
 router.get("/me", authenticate, AuthController.getMe);
+router.post("/change-password", authenticate, AuthController.changePassword);
 
 export { router as authRouter };

@@ -1,17 +1,26 @@
 import { Router, type Request, type RequestHandler } from "express";
+import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { authenticate } from "../../middlewares/authenticate.js";
 import { requirePermission } from "../../middlewares/requirePermission.js";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../utils/errors.js";
 import { sendSuccess } from "../../utils/response.js";
 import { moveWeeklyTreasureToTrash } from "../admin/trash.service.js";
-import { parseWeeklyTreasureDraft, weekStartAt } from "./weekly-treasure.schema.js";
+import {
+  canRepublishWeeklyTreasure,
+  parseWeeklyTreasureDraft,
+  weeklyTreasureRepublishAt,
+  weekStartAt,
+} from "./weekly-treasure.schema.js";
+
+const ACTIVE_TREASURE_STATUSES = ["DRAFT", "PUBLISHED"];
 
 function publicData(item: Awaited<ReturnType<typeof prisma.weeklyTreasure.findFirst>>): Record<string, unknown> {
   if (!item) throw new NotFoundError("Trésor de la semaine");
   return {
     ...item,
     weekStart: item.weekStart.toISOString().slice(0, 10),
+    republishAvailableAt: weeklyTreasureRepublishAt(item.createdAt).toISOString(),
     slug: `tresor-${item.id}`,
   };
 }
@@ -50,6 +59,22 @@ adminRouter.post("/", requirePermission("content:write"), asyncRoute(async (req,
   const actor = req.body?.actor;
   const user = await prisma.user.findUnique({ where: { id: req.user.sub }, include: { profile: true } });
   if (!user || user.deletedAt || user.status !== "ACTIVE") throw new ForbiddenError("Compte inactif.");
+  const currentWeek = weekStartAt(new Date());
+  const activeTreasure = await prisma.weeklyTreasure.findFirst({
+    where: {
+      authorId: user.id,
+      weekStart: currentWeek,
+      status: { in: ACTIVE_TREASURE_STATUSES },
+    },
+  });
+  if (activeTreasure) {
+    throw new ConflictError(
+      activeTreasure.status === "PUBLISHED"
+        ? "Archivez votre trésor actuellement publié avant d’en préparer un autre."
+        : "Vous avez déjà un brouillon actif pour cette semaine. Modifiez-le ou archivez-le.",
+      "WEEKLY_TREASURE_ACTIVE_EXISTS",
+    );
+  }
   try {
     const item = await prisma.weeklyTreasure.create({ data: {
       ...draft,
@@ -58,11 +83,11 @@ adminRouter.post("/", requirePermission("content:write"), asyncRoute(async (req,
       authorName: user.profile?.displayName || user.email,
       workspaceId: typeof actor?.workspaceId === "string" ? actor.workspaceId.slice(0, 120) : "heritia-platform",
       workspaceName: typeof actor?.workspaceName === "string" ? actor.workspaceName.slice(0, 160) : "Administration HERITIA",
-      weekStart: weekStartAt(new Date()),
+      weekStart: currentWeek,
     } });
     sendSuccess(res, publicData(item), undefined, 201);
   } catch (error) {
-    if (isUniqueConflict(error)) throw new ConflictError("Vous avez déjà un trésor pour cette semaine. Modifiez son brouillon existant.", "WEEKLY_TREASURE_EXISTS");
+    if (isUniqueConflict(error)) throw new ConflictError("Un autre trésor actif occupe déjà cette semaine. Actualisez la page puis réessayez.", "WEEKLY_TREASURE_ACTIVE_EXISTS");
     throw error;
   }
 }));
@@ -125,12 +150,24 @@ adminRouter.post("/:id/republish", requirePermission("content:publish"), asyncRo
   if (!existing) throw new NotFoundError("Trésor de la semaine");
   owner(existing, req);
   if (existing.status !== "ARCHIVED") throw new ConflictError("Seul un trésor archivé peut être republié.", "TREASURE_NOT_ARCHIVED");
+  const now = new Date();
   const currentWeek = weekStartAt(new Date());
-  if (existing.weekStart.getTime() >= currentWeek.getTime()) {
-    throw new ConflictError("Ce trésor pourra être republié à partir de la semaine prochaine.", "TREASURE_REPUBLISH_TOO_EARLY");
+  if (!canRepublishWeeklyTreasure(existing.createdAt, now)) {
+    const availableAt = weeklyTreasureRepublishAt(existing.createdAt).toISOString();
+    throw new ConflictError(`Ce trésor pourra être republié sept jours après sa création, à partir du ${availableAt}.`, "TREASURE_REPUBLISH_TOO_EARLY");
   }
   const version = Number(req.body?.version);
   if (!Number.isInteger(version) || version !== existing.version) throw new ConflictError("Cette archive a été modifiée entre-temps.", "VERSION_CONFLICT");
+  const activeTreasure = await prisma.weeklyTreasure.findFirst({
+    where: {
+      authorId: existing.authorId,
+      weekStart: currentWeek,
+      status: { in: ACTIVE_TREASURE_STATUSES },
+    },
+  });
+  if (activeTreasure) {
+    throw new ConflictError("Archivez votre trésor actif de la semaine avant de republier cette archive.", "WEEKLY_TREASURE_ACTIVE_EXISTS");
+  }
   try {
     const item = await prisma.weeklyTreasure.create({ data: {
       authorId: existing.authorId,
@@ -145,13 +182,14 @@ adminRouter.post("/:id/republish", requirePermission("content:publish"), asyncRo
       sourcePlace: existing.sourcePlace,
       sourceReference: existing.sourceReference,
       linkedArticleSlug: existing.linkedArticleSlug,
+      linkedResources: existing.linkedResources as Prisma.InputJsonValue,
       weekStart: currentWeek,
       status: "PUBLISHED",
       publishedAt: new Date(),
     } });
     sendSuccess(res, publicData(item), undefined, 201);
   } catch (error) {
-    if (isUniqueConflict(error)) throw new ConflictError("Vous avez déjà un trésor pour la semaine en cours.", "WEEKLY_TREASURE_EXISTS");
+    if (isUniqueConflict(error)) throw new ConflictError("Vous avez déjà un trésor actif pour la semaine en cours.", "WEEKLY_TREASURE_ACTIVE_EXISTS");
     throw error;
   }
 }));

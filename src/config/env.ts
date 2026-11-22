@@ -6,6 +6,7 @@
 // Mieux vaut un crash au démarrage qu'un bug en runtime à minuit.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import "dotenv/config";
 import { z } from "zod";
 
 const envSchema = z.object({
@@ -37,6 +38,12 @@ const envSchema = z.object({
 
   // Bcrypt
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
+
+  // Stockage privé des justificatifs administratifs
+  ADMIN_ACCESS_DOCUMENT_STORAGE_DIR: z
+    .string()
+    .default("storage/admin-access"),
+  PUBLIC_API_URL: z.string().url().optional(),
 });
 
 // Parse et valide — crash si invalide

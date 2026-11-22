@@ -46,7 +46,8 @@ WORKDIR /app
 
 RUN addgroup -g 1001 -S heritia && \
     adduser -S heritia -u 1001 -G heritia && \
-    mkdir -p /app/media && chown -R heritia:heritia /app/media
+    mkdir -p /app/media /app/storage/admin-access && \
+    chown -R heritia:heritia /app/media /app/storage
 
 COPY --from=builder --chown=heritia:heritia /app/node_modules  ./node_modules
 COPY --from=builder --chown=heritia:heritia /app/dist          ./dist

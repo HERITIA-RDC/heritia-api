@@ -3,7 +3,12 @@ import test from "node:test";
 import { BadRequestError } from "../../utils/errors.js";
 import { contributionDraftSchema, expeditionDraftSchema } from "./content.schema.js";
 import { transitionFor } from "./content-workflow.js";
-import { weeklyTreasureDraftSchema, weekStartAt } from "./weekly-treasure.schema.js";
+import {
+  canRepublishWeeklyTreasure,
+  weeklyTreasureDraftSchema,
+  weeklyTreasureRepublishAt,
+  weekStartAt,
+} from "./weekly-treasure.schema.js";
 
 const validDraft = {
   title: "Contribution de test",
@@ -93,7 +98,7 @@ const treasureDraft = {
   description: "Cette capsule présente une source historique à vérifier.",
   story: "La notice explique ce que montre la source et distingue le document de son interprétation.",
   imageUrl: "https://example.org/archive.jpg",
-  sourceDate: "vers 1900",
+  sourceDate: "1900-01-15",
   sourcePlace: "Kinshasa",
   sourceReference: "Catalogue des archives HERITIA, notice de test",
 };
@@ -102,11 +107,32 @@ test("un trésor hebdomadaire doit contenir une image et une référence", () =>
   assert.equal(weeklyTreasureDraftSchema.safeParse(treasureDraft).success, true);
   assert.equal(weeklyTreasureDraftSchema.safeParse({ ...treasureDraft, sourceReference: "" }).success, false);
   assert.equal(weeklyTreasureDraftSchema.safeParse({ ...treasureDraft, imageUrl: "javascript:alert(1)" }).success, false);
+  assert.equal(weeklyTreasureDraftSchema.safeParse({ ...treasureDraft, sourceDate: "vers 1900" }).success, false);
+});
+
+test("un trésor accepte des articles, liens et documents ouvrables", () => {
+  const linkedResources = [
+    { id: "article-1", kind: "ARTICLE", title: "Article HERITIA", url: "/articles/lire/article-heritia" },
+    { id: "link-1", kind: "LINK", title: "Archives nationales", url: "https://example.org/archive" },
+    { id: "document-1", kind: "DOCUMENT", title: "Notice PDF", url: "https://example.org/notice.pdf" },
+  ];
+  assert.equal(weeklyTreasureDraftSchema.safeParse({ ...treasureDraft, linkedResources }).success, true);
+  assert.equal(weeklyTreasureDraftSchema.safeParse({
+    ...treasureDraft,
+    linkedResources: [{ id: "bad", kind: "DOCUMENT", title: "Document", url: "javascript:alert(1)" }],
+  }).success, false);
 });
 
 test("la semaine éditoriale commence le lundi UTC", () => {
   assert.equal(weekStartAt(new Date("2026-11-15T23:59:00Z")).toISOString(), "2026-11-09T00:00:00.000Z");
   assert.equal(weekStartAt(new Date("2026-11-16T00:00:00Z")).toISOString(), "2026-11-16T00:00:00.000Z");
+});
+
+test("une archive ne peut être republiée que sept jours après sa création", () => {
+  const createdAt = new Date("2026-11-18T08:00:00.000Z");
+  assert.equal(weeklyTreasureRepublishAt(createdAt).toISOString(), "2026-11-25T08:00:00.000Z");
+  assert.equal(canRepublishWeeklyTreasure(createdAt, new Date("2026-11-25T07:59:59.999Z")), false);
+  assert.equal(canRepublishWeeklyTreasure(createdAt, new Date("2026-11-25T08:00:00.000Z")), true);
 });
 
 test("le workflow autorise le parcours éditorial nominal", () => {

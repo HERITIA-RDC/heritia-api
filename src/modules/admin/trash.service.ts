@@ -146,15 +146,8 @@ async function assertRestorable(records: AdminRecord[]): Promise<void> {
     const sourceId = stringValue(payload["sourceId"]);
     if (!sourceId || !Object.keys(snapshot).length) throw new ConflictError("Cette sauvegarde de corbeille est incomplète.", "INVALID_TRASH_SNAPSHOT");
     if (payload["itemType"] === "weekly-treasure") {
-      const duplicate = await prisma.weeklyTreasure.findFirst({
-        where: {
-          OR: [
-            { id: sourceId },
-            { authorId: stringValue(snapshot["authorId"]), weekStart: new Date(stringValue(snapshot["weekStart"])) },
-          ],
-        },
-      });
-      if (duplicate) throw new ConflictError(`« ${stringValue(payload["label"], "Ce trésor")} » ne peut pas être restauré car sa place est déjà occupée.`, "TRASH_RESTORE_CONFLICT");
+      const duplicate = await prisma.weeklyTreasure.findUnique({ where: { id: sourceId } });
+      if (duplicate) throw new ConflictError(`« ${stringValue(payload["label"], "Ce trésor")} » existe déjà dans les archives.`, "TRASH_RESTORE_CONFLICT");
     } else if (payload["itemType"] === "admin-record") {
       const duplicate = await prisma.adminRecord.findUnique({ where: { id: sourceId } });
       if (duplicate) throw new ConflictError("Un élément portant le même identifiant existe déjà.", "TRASH_RESTORE_CONFLICT");
@@ -200,6 +193,7 @@ export async function restoreTrash(ids: string[], actor: ContentActor): Promise<
           sourcePlace: stringValue(snapshot["sourcePlace"]),
           sourceReference: stringValue(snapshot["sourceReference"]),
           linkedArticleSlug: stringValue(snapshot["linkedArticleSlug"]) || null,
+          linkedResources: jsonInput(snapshot["linkedResources"] ?? []),
           weekStart: new Date(stringValue(snapshot["weekStart"])),
           status: stringValue(snapshot["status"], "ARCHIVED"),
           publishedAt: snapshot["publishedAt"] ? new Date(stringValue(snapshot["publishedAt"])) : null,

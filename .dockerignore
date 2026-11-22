@@ -1,6 +1,7 @@
 node_modules
 dist
 media
+storage
 .env
 .env.local
 .git

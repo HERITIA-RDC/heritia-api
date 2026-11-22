@@ -29,7 +29,9 @@ import type {
   ForgotPasswordDto,
   ResetPasswordDto,
   VerifyEmailDto,
+  ChangePasswordDto,
 } from "./auth.schema.js";
+import { AdminAccessService } from "../admin-access/admin-access.service.js";
 
 // ── Types de retour ───────────────────────────────────────────────────────────
 
@@ -46,6 +48,22 @@ interface AuthResult extends AuthTokens {
     displayName: string | null;
     emailVerified: boolean;
     roles: string[];
+    administrativeIdentifier?: string;
+    accountStatus?: string;
+    memberships?: readonly {
+      workspace: {
+        id: string;
+        type: string;
+        name: string;
+        scope: string;
+      };
+      roles: readonly {
+        id: string;
+        name: string;
+        permissions: readonly string[];
+      }[];
+      permissions: readonly string[];
+    }[];
   };
 }
 
@@ -58,6 +76,72 @@ async function getUserRoles(userId: string): Promise<string[]> {
     include: { role: true },
   });
   return userRoles.map((ur: { role: { name: string } }) => ur.role.name);
+}
+
+const ADMINISTRATIVE_IDENTIFIER_SUFFIX = ".heritia.org";
+
+interface ResolvedLoginIdentity {
+  userId?: string;
+  adminAccount?: {
+    userId: string;
+    status: string;
+  } | null;
+}
+
+/**
+ * Résout aussi les comptes centraux créés par le bootstrap.
+ *
+ * Les comptes institutionnels possèdent une ligne AdminAccessAccount. Les
+ * comptes centraux HERITIA utilisent leur nom de profil comme partie gauche
+ * de l'identifiant, par exemple `superadmin.heritia.org` -> `superadmin`.
+ */
+async function resolveLoginIdentity(
+  identifier: string,
+  email?: string,
+): Promise<ResolvedLoginIdentity> {
+  const isAdministrativeIdentifier = identifier.endsWith(
+    ADMINISTRATIVE_IDENTIFIER_SUFFIX,
+  );
+  const adminAccount = isAdministrativeIdentifier
+    ? await prisma.adminAccessAccount.findUnique({
+        where: { administrativeIdentifier: identifier },
+        select: { userId: true, status: true },
+      })
+    : null;
+
+  let userId = adminAccount?.userId;
+
+  if (!userId && isAdministrativeIdentifier) {
+    const username = identifier.slice(
+      0,
+      -ADMINISTRATIVE_IDENTIFIER_SUFFIX.length,
+    );
+    const centralProfile = await prisma.profile.findUnique({
+      where: { username },
+      select: { userId: true },
+    });
+    userId = centralProfile?.userId;
+  }
+
+  if (!userId) {
+    const emailUser = await prisma.user.findUnique({
+      where: { email: email ?? identifier },
+      select: { id: true },
+    });
+    userId = emailUser?.id;
+  }
+
+  const resolvedAdminAccount = adminAccount ?? (userId
+    ? await prisma.adminAccessAccount.findUnique({
+        where: { userId },
+        select: { userId: true, status: true },
+      })
+    : null);
+
+  return {
+    userId,
+    adminAccount: resolvedAdminAccount,
+  };
 }
 
 /** Crée une session DB et génère les tokens */
@@ -192,13 +276,19 @@ export const AuthService = {
     meta: { userAgent?: string; ipAddress?: string },
   ): Promise<AuthResult> {
     // Charger user + credential en une seule requête
-    const user = await prisma.user.findUnique({
-      where: { email: dto.email },
-      include: {
-        credentials: { where: { type: "PASSWORD" } },
-        profile: true,
-      },
-    });
+    const identifier = dto.identifier ?? dto.email ?? "";
+    const identity = await resolveLoginIdentity(identifier, dto.email);
+    const userId = identity.userId;
+    const resolvedAdminAccount = identity.adminAccount;
+    const user = userId
+      ? await prisma.user.findUnique({
+          where: { id: userId },
+          include: {
+            credentials: { where: { type: "PASSWORD" } },
+            profile: true,
+          },
+        })
+      : null;
 
     // Même message d'erreur que "user non trouvé" — évite l'énumération d'emails
     if (!user || user.credentials.length === 0) {
@@ -206,6 +296,13 @@ export const AuthService = {
     }
 
     if (user.status === "SUSPENDED") {
+      throw new UnauthorizedError("Account suspended", "ACCOUNT_SUSPENDED");
+    }
+
+    if (
+      resolvedAdminAccount?.status === "SUSPENDED"
+      || resolvedAdminAccount?.status === "REJECTED"
+    ) {
       throw new UnauthorizedError("Account suspended", "ACCOUNT_SUSPENDED");
     }
 
@@ -225,6 +322,7 @@ export const AuthService = {
 
     const tokens = await createSession(user.id, meta);
     const roles = await getUserRoles(user.id);
+    const adminContext = await AdminAccessService.getAuthenticationContext(user.id);
 
     return {
       ...tokens,
@@ -235,6 +333,7 @@ export const AuthService = {
         displayName: user.profile?.displayName ?? null,
         emailVerified: user.emailVerified,
         roles,
+        ...(adminContext ?? {}),
       },
     };
   },
@@ -253,11 +352,24 @@ export const AuthService = {
     // Vérifier que la session existe et n'est pas révoquée
     const session = await prisma.session.findUnique({
       where: { refreshToken: dto.refreshToken },
-      include: { user: true },
+      include: {
+        user: {
+          include: { adminAccessAccount: true },
+        },
+      },
     });
 
     if (!session || session.revokedAt || session.expiresAt < new Date()) {
       throw new UnauthorizedError("Session expired or revoked", "SESSION_INVALID");
+    }
+
+    if (
+      session.user.deletedAt
+      || session.user.status !== "ACTIVE"
+      || session.user.adminAccessAccount?.status === "SUSPENDED"
+      || session.user.adminAccessAccount?.status === "REJECTED"
+    ) {
+      throw new UnauthorizedError("Account suspended", "ACCOUNT_SUSPENDED");
     }
 
     // Rotation du refresh token — invalider l'ancien, créer un nouveau
@@ -336,7 +448,11 @@ export const AuthService = {
    * Réponse générique même si email inconnu — évite l'énumération.
    */
   async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
-    const user = await prisma.user.findUnique({ where: { email: dto.email } });
+    const identifier = dto.identifier ?? dto.email ?? "";
+    const identity = await resolveLoginIdentity(identifier, dto.email);
+    const user = identity.userId
+      ? await prisma.user.findUnique({ where: { id: identity.userId } })
+      : null;
 
     if (!user) return; // Réponse identique si email inconnu
 
@@ -388,12 +504,74 @@ export const AuthService = {
         where: { userId: record.userId, revokedAt: null },
         data: { revokedAt: new Date() },
       }),
+      prisma.adminAccessAudit.create({
+        data: {
+          actorUserId: record.userId,
+          action: "PASSWORD_RESET",
+        },
+      }),
     ]);
   },
 
-  /**
-   * Récupère le profil de l'utilisateur connecté.
-   */
+  /** Modifie le secret et révoque les sessions actives. */
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+    const credential = await prisma.credential.findUnique({
+      where: {
+        userId_type: {
+          userId,
+          type: "PASSWORD",
+        },
+      },
+    });
+    if (!credential?.passwordHash) {
+      throw new UnauthorizedError(
+        "Mot de passe actuel incorrect.",
+        "INVALID_CURRENT_PASSWORD",
+      );
+    }
+    const valid = await bcrypt.compare(dto.currentPassword, credential.passwordHash);
+    if (!valid) {
+      throw new UnauthorizedError(
+        "Mot de passe actuel incorrect.",
+        "INVALID_CURRENT_PASSWORD",
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, env.BCRYPT_ROUNDS);
+    await prisma.$transaction([
+      prisma.credential.update({
+        where: { id: credential.id },
+        data: { passwordHash },
+      }),
+      prisma.session.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+      prisma.adminAccessAudit.create({
+        data: {
+          actorUserId: userId,
+          action: "PASSWORD_CHANGED",
+        },
+      }),
+      prisma.adminRecord.create({
+        data: {
+          domain: "notifications",
+          workspaceId: "heritia-platform",
+          ownerUserId: userId,
+          status: "UNREAD",
+          data: {
+            title: "Mot de passe modifié",
+            message: "Le mot de passe de votre compte HERITIA a été modifié.",
+            type: "PASSWORD_CHANGED",
+            read: false,
+            createdAt: new Date().toISOString(),
+          },
+        },
+      }),
+    ]);
+  },
+
+  /** Récupère le profil de l'utilisateur connecté. */
   async getMe(userId: string) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -405,6 +583,7 @@ export const AuthService = {
 
     if (!user) throw new NotFoundError("User");
 
+    const adminContext = await AdminAccessService.getAuthenticationContext(userId);
     return {
       id: user.id,
       email: user.email,
@@ -417,6 +596,7 @@ export const AuthService = {
       locale: user.profile?.locale,
       roles: user.roles.map((ur: { role: { name: string } }) => ur.role.name),
       createdAt: user.createdAt,
+      ...(adminContext ?? {}),
     };
   },
 };

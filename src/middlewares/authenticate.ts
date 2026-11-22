@@ -5,6 +5,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { verifyAccessToken, type AccessTokenPayload } from "../lib/jwt.js";
 import { ForbiddenError, UnauthorizedError } from "../utils/errors.js";
+import { prisma } from "../lib/prisma.js";
 
 // ── Augmentation du type Request d'Express ───────────────────────────────────
 // Permet d'accéder à req.user dans les routes protégées sans cast
@@ -37,8 +38,25 @@ export function authenticate(
 
   try {
     const payload = verifyAccessToken(token);
-    req.user = payload;
-    next();
+    void Promise.all([
+      prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { status: true, deletedAt: true },
+      }),
+      prisma.adminAccessAccount.findUnique({
+        where: { userId: payload.sub },
+        select: { status: true },
+      }),
+    ]).then(([user, adminAccount]) => {
+      if (!user || user.deletedAt || user.status !== "ACTIVE") {
+        throw new UnauthorizedError("Account inactive", "ACCOUNT_INACTIVE");
+      }
+      if (adminAccount?.status === "SUSPENDED" || adminAccount?.status === "REJECTED") {
+        throw new UnauthorizedError("Account suspended", "ACCOUNT_SUSPENDED");
+      }
+      req.user = payload;
+      next();
+    }).catch(next);
   } catch {
     // Ne pas exposer les détails de l'erreur JWT au client
     throw new UnauthorizedError("Invalid or expired token", "TOKEN_INVALID");

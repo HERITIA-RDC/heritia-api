@@ -68,6 +68,7 @@ services:
       - "${PORT:-3001}:${PORT:-3001}"
     volumes:
       - heritia_media_data:/app/media
+      - heritia_admin_access_documents:/app/storage/admin-access
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,6 +88,7 @@ volumes:
   postgres_data:
     name: heritia_postgres_data
   heritia_media_data:
+  heritia_admin_access_documents:
 
 networks:
   heritia-content:

@@ -14,6 +14,7 @@ import { errorHandler } from "./middlewares/errorHandler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { publicContentRouter } from "./modules/content/public-content.routes.js";
+import { adminAccessRouter } from "./modules/admin-access/admin-access.routes.js";
 import { mediaDirectory } from "./modules/content/media.routes.js";
 import { sendError } from "./utils/response.js";
 
@@ -75,6 +76,7 @@ const API = env.API_PREFIX; // "/api/v1"
 app.use(`${API}/auth`, authRouter);
 app.use(`${API}/admin`, adminRouter);
 app.use(`${API}/content`, publicContentRouter);
+app.use(`${API}/admin-access`, adminAccessRouter);
 
 // D'autres modules seront montés ici au fur et à mesure :
 // app.use(`${API}/heritage`, heritageRouter);
