@@ -14,6 +14,7 @@ import {
   ForgotPasswordSchema,
   ResetPasswordSchema,
   VerifyEmailSchema,
+  ChangePasswordSchema,
 } from "./auth.schema.js";
 import { sendSuccess } from "../../utils/response.js";
 import { UnauthorizedError } from "../../utils/errors.js";
@@ -129,6 +130,17 @@ export const AuthController = {
    * GET /auth/me
    * Route protégée — nécessite le middleware `authenticate`
    */
+  async changePassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) throw new UnauthorizedError();
+      const dto = ChangePasswordSchema.parse(req.body);
+      await AuthService.changePassword(req.user.sub, dto);
+      sendSuccess(res, null, "Password changed successfully");
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async getMe(req: Request, res: Response, next: NextFunction) {
     try {
       if (!req.user) throw new UnauthorizedError();

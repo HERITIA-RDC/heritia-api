@@ -8,6 +8,7 @@ import "dotenv/config"; // Charger .env AVANT tout import qui lit process.env
 import { env } from "./config/env.js";
 import { app } from "./app.js";
 import { prisma, disconnectPrisma } from "./lib/prisma.js";
+import { disconnectDocsDatabase } from "./lib/docs-database.js";
 
 const PORT = env.PORT;
 
@@ -15,9 +16,10 @@ const PORT = env.PORT;
 
 async function bootstrap(): Promise<void> {
   try {
-    // Vérifier la connexion DB avant d'accepter du trafic
+    // La base API est indispensable. La base documentaire est vérifiée par ses
+    // propres routes et ne doit pas empêcher la connexion des joueurs.
     await prisma.$queryRaw`SELECT 1`;
-    console.log("✅ Database connected");
+    console.log("Base API connectée");
 
     const server = app.listen(PORT, () => {
       console.log(`🚀 Heritia API running on port ${PORT}`);
@@ -25,35 +27,41 @@ async function bootstrap(): Promise<void> {
       console.log(`   API prefix:  ${env.API_PREFIX}`);
       console.log(`   Health:      http://localhost:${PORT}/health`);
     });
+    server.on("error", (error) => {
+      console.error("Échec du serveur HTTP", error);
+      process.exit(1);
+    });
 
-    // ── Graceful Shutdown ─────────────────────────────────────────────────────
-    // En prod Docker, SIGTERM est envoyé par l'orchestrateur (Kubernetes, etc.)
-    // avant d'arrêter le container. On termine proprement les requêtes en cours.
-    const shutdown = async (signal: string) => {
-      console.log(`\n${signal} received — shutting down gracefully...`);
-
-      // Arrêter d'accepter de nouvelles connexions
-      server.close(async () => {
-        console.log("HTTP server closed");
-
-        // Fermer la connexion DB proprement
-        await disconnectPrisma();
-        console.log("Database disconnected");
-
-        process.exit(0);
-      });
-
-      // Forcer l'arrêt après 10s si des connexions trainent
-      setTimeout(() => {
-        console.error("Force shutdown after timeout");
+    // Terminer une seule fois, même si plusieurs signaux arrivent ensemble.
+    let stopping = false;
+    const shutdown = (signal: string) => {
+      if (stopping) return;
+      stopping = true;
+      console.log(`Arrêt API demandé : ${signal}`);
+      const timeout = setTimeout(() => {
+        console.error("Délai d'arrêt API dépassé");
         process.exit(1);
       }, 10_000);
+      server.close((httpError) => {
+        void Promise.allSettled([
+          disconnectPrisma(),
+          disconnectDocsDatabase(),
+        ]).then((results) => {
+          clearTimeout(timeout);
+          const failed = Boolean(httpError) || results.some((result) => result.status === "rejected");
+          console.log(failed ? "Arrêt API avec erreur" : "Connexions API fermées");
+          process.exit(failed ? 1 : 0);
+        });
+      });
     };
 
     process.on("SIGTERM", () => shutdown("SIGTERM"));
-    process.on("SIGINT", () => shutdown("SIGINT")); // Ctrl+C en dev
+    process.on("SIGINT", () => shutdown("SIGINT"));
   } catch (error) {
-    console.error("❌ Failed to start server:", error);
+    const code = error instanceof Error && "code" in error
+      ? String((error as Error & { code?: unknown }).code)
+      : undefined;
+    console.error("Démarrage API impossible", { kind: error instanceof Error ? error.name : "UnknownError", code });
     process.exit(1);
   }
 }

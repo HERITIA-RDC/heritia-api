@@ -17,6 +17,7 @@ interface ApiError {
   error: {
     message: string;
     code?: string;
+    requestId?: string;
   };
 }
 
@@ -49,7 +50,7 @@ export function sendError(
 ): void {
   const body: ApiError = {
     success: false,
-    error: { message, ...(code && { code }) },
+    error: { message, ...(code && { code }), ...(res.locals.requestId && { requestId: res.locals.requestId }) },
   };
   res.status(statusCode).json(body);
 }

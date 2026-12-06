@@ -20,15 +20,15 @@ services:
     container_name: heritia-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: heritia_user
-      POSTGRES_PASSWORD: heritia_pass
-      POSTGRES_DB: heritia_db
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER requis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB requis}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U heritia_user -d heritia_db"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -44,8 +44,12 @@ services:
       # Pas de `target` — utilise le dernier stage (migrator) par défaut
     container_name: heritia-migrate
     restart: no   # ne pas relancer un job one-shot après exit 0
+    env_file:
+      - path: .env.bootstrap
+        required: false
     environment:
-      DATABASE_URL: "postgresql://heritia_user:heritia_pass@postgres:5432/heritia_db?schema=public"
+      DATABASE_URL: ${API_DATABASE_URL_DOCKER:?API_DATABASE_URL_DOCKER requis}
+      NODE_ENV: production
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,17 +65,25 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: "postgresql://heritia_user:heritia_pass@postgres:5432/heritia_db?schema=public"
+      DATABASE_URL: ${API_DATABASE_URL_DOCKER:?API_DATABASE_URL_DOCKER requis}
+      HERITIA_DOCS_DATABASE_URL: ${HERITIA_DOCS_DATABASE_URL_DOCKER:?HERITIA_DOCS_DATABASE_URL_DOCKER requis}
       NODE_ENV: production
     ports:
-      - "3000:3000"
+      - "${PORT:-3001}:${PORT:-3001}"
+    volumes:
+      - heritia_media_data:/app/media
+      - heritia_admin_access_documents:/app/storage/admin-access
+      - heritia_player_documents:/app/storage/player-documents
     depends_on:
       postgres:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    networks:
+      - default
+      - heritia-content
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${PORT:-3001}/ready || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -80,3 +92,11 @@ services:
 volumes:
   postgres_data:
     name: heritia_postgres_data
+  heritia_media_data:
+  heritia_admin_access_documents:
+  heritia_player_documents:
+
+networks:
+  heritia-content:
+    external: true
+    name: heritia-content

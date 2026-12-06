@@ -6,6 +6,7 @@
 // Mieux vaut un crash au démarrage qu'un bug en runtime à minuit.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import "dotenv/config";
 import { z } from "zod";
 
 const envSchema = z.object({
@@ -13,11 +14,14 @@ const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "production", "test"])
     .default("development"),
-  PORT: z.coerce.number().int().positive().default(3000),
+  PORT: z.coerce.number().int().positive().default(3001),
   API_PREFIX: z.string().default("/api/v1"),
 
   // Database
   DATABASE_URL: z.string().url("DATABASE_URL must be a valid PostgreSQL URL"),
+  HERITIA_DOCS_DATABASE_URL: z
+    .string()
+    .url("HERITIA_DOCS_DATABASE_URL must be a valid PostgreSQL URL"),
 
   // JWT
   JWT_ACCESS_SECRET: z
@@ -34,6 +38,27 @@ const envSchema = z.object({
 
   // Bcrypt
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
+
+  // Stockage privé des justificatifs administratifs
+  ADMIN_ACCESS_DOCUMENT_STORAGE_DIR: z
+    .string()
+    .default("storage/admin-access"),
+  PUBLIC_API_URL: z.string().url().optional(),
+  PLAYER_EMAIL_WEBHOOK_URL: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
+  PLAYER_EMAIL_WEBHOOK_TOKEN: z.string().optional(),
+  ADMIN_EMAIL_WEBHOOK_URL: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
+  ADMIN_EMAIL_WEBHOOK_TOKEN: z.string().optional(),
+  ADMIN_PASSWORD_RESET_BASE_URL: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
+  PLAYER_DOCUMENT_STORAGE_DIR: z.string().default("storage/player-documents"),
 });
 
 // Parse et valide — crash si invalide

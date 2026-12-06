@@ -1,0 +1,566 @@
+[
+  {
+    "role": "public",
+    "path": "/content/stats",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/content/contributions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/content/expeditions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/content/weekly-treasures",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/content/resources/articles",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/content/resources/museum",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/content/resources/parks",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/content/resources/explorer",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/content/resources/chronology",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/admin-access/institutions?query=Gardien",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "public",
+    "path": "/admin-access/document-requirements/SCHOOL_ADMIN",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/auth/me",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/settings?userId=cmwusiwd200229wtjiyp6z970&workspaceId=heritia-platform",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/users",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/institutions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/activity",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/players",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/players/passport/GM0001-H",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/player-verifications",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/player-statistics",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/communities",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/notifications",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/assignments",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/messages",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/verification",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/moderation",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/trash",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/contributions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/expeditions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/weekly-treasures",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/articles",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/museum",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/parks",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/explorer",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "superadmin",
+    "path": "/admin/chronology",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/auth/me",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/settings?userId=cmwai3olg000hkgtj967is6bl&workspaceId=heritia-platform",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/users",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/institutions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/activity",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/players",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/players/passport/GM0001-H",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/player-verifications",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/player-statistics",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/communities",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/notifications",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/assignments",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/messages",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/verification",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/moderation",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/trash",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/contributions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/expeditions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/weekly-treasures",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/articles",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/museum",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/parks",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/explorer",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "central-admin",
+    "path": "/admin/chronology",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/auth/me",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/settings?userId=cmx9ltm8g0000o0tjw7nmi0uu&workspaceId=cmx9ltm930003o0tjh8fel8dj",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/users",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/institutions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/activity",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/players",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/players/passport/GM0001-H",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/player-verifications",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/player-statistics",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/communities",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/notifications",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/assignments",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/messages",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/verification",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/moderation",
+    "status": 403,
+    "code": "INSUFFICIENT_PERMISSION"
+  },
+  {
+    "role": "school",
+    "path": "/admin/trash",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/contributions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/expeditions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/weekly-treasures",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/articles",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "school",
+    "path": "/admin/museum",
+    "status": 403,
+    "code": "INSUFFICIENT_PERMISSION"
+  },
+  {
+    "role": "school",
+    "path": "/admin/parks",
+    "status": 403,
+    "code": "INSUFFICIENT_PERMISSION"
+  },
+  {
+    "role": "school",
+    "path": "/admin/explorer",
+    "status": 403,
+    "code": "INSUFFICIENT_PERMISSION"
+  },
+  {
+    "role": "school",
+    "path": "/admin/chronology",
+    "status": 403,
+    "code": "INSUFFICIENT_PERMISSION"
+  },
+  {
+    "role": "pupil",
+    "path": "/player-auth/me",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/profile",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/preferences",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/sessions",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/favorites",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/journey",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/quiz-attempts",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/institution",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/notifications",
+    "status": 200,
+    "code": null
+  },
+  {
+    "role": "pupil",
+    "path": "/players/me/messages",
+    "status": 200,
+    "code": null
+  }
+]

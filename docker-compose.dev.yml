@@ -13,7 +13,7 @@ services:
   # En dev, on démarre seulement la DB
   postgres:
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
 
   # On retire l'API du compose dev — lancer manuellement : npm run dev
   api:
