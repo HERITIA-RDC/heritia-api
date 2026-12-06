@@ -17,8 +17,6 @@ L'API assure la communication entre les différentes applications de l'écosyst�
 
 Elle repose sur une architecture modulaire conçue pour faciliter la maintenance, la sécurité, l'évolution des fonctionnalités et l'intégration de nouveaux services.
 
-HERITIA est une initiative fondée par Akonkwa Hubert.
-
 Site officiel : [heritia.org](https://heritia.org)
 
 Organisation GitHub : [HERITIA-RDC](https://github.com/HERITIA-RDC)
