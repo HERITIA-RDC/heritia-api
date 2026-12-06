@@ -23,6 +23,15 @@ const pool = new pg.Pool({
   connectionTimeoutMillis: 5_000, // timeout si pas de connexion dispo
 });
 
+// Un pool pg émet ses erreurs de connexions inactives hors des requêtes.
+// Sans écouteur, EventEmitter arrête le processus Node.
+pool.on("error", (error) => {
+  const code = error instanceof Error && "code" in error
+    ? String((error as Error & { code?: unknown }).code)
+    : undefined;
+  console.error("Connexion PostgreSQL API interrompue", { code });
+});
+
 // ── Driver Adapter Prisma v7 ──────────────────────────────────────────────────
 const adapter = new PrismaPg(pool);
 

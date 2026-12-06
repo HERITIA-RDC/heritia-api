@@ -1,7 +1,10 @@
 node_modules
 dist
+media
+storage
 .env
 .env.local
+.env.bootstrap
 .git
 
 # IDE & Agent configs
