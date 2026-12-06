@@ -2,9 +2,13 @@ import { Router, type Request, type RequestHandler } from "express";
 import { prisma } from "../../lib/prisma.js";
 import { authenticate } from "../../middlewares/authenticate.js";
 import { requirePermission } from "../../middlewares/requirePermission.js";
-import { BadRequestError, ForbiddenError } from "../../utils/errors.js";
+import { BadRequestError, NotFoundError } from "../../utils/errors.js";
 import { sendSuccess } from "../../utils/response.js";
 import type { ContentActor } from "../content/docs-content.repository.js";
+import {
+  contentActorFrom,
+  isCentralContentActor,
+} from "../content/content-actor.js";
 import { destroyTrash, emptyTrash, listTrash, moveAdminRecordToTrash, restoreTrash, type TrashActor } from "./trash.service.js";
 
 const router = Router();
@@ -17,40 +21,65 @@ function idsFrom(value: unknown): string[] {
 }
 
 async function actorFrom(req: Request): Promise<TrashActor & ContentActor> {
-  if (!req.user) throw new ForbiddenError();
-  const user = await prisma.user.findUnique({ where: { id: req.user.sub }, include: { profile: true } });
-  if (!user || user.deletedAt || user.status !== "ACTIVE") throw new ForbiddenError("Compte inactif.");
-  const name = user.profile?.displayName || user.email;
-  return {
-    id: user.id,
-    userId: user.id,
-    email: user.email,
-    name,
-    roles: req.user.roles,
-    workspaceId: "heritia-platform",
-    workspaceName: "Administration HERITIA",
-    workspaceType: "HERITIA",
-  };
+  const actor = await contentActorFrom(req);
+  return { ...actor, id: actor.userId };
+}
+
+async function assertTrashScope(
+  ids: readonly string[],
+  actor: ContentActor,
+): Promise<void> {
+  if (isCentralContentActor(actor)) return;
+  const count = await prisma.adminRecord.count({
+    where: {
+      id: { in: [...ids] },
+      domain: "trash",
+      workspaceId: actor.workspaceId,
+    },
+  });
+  if (count !== ids.length) throw new NotFoundError("Élément de corbeille");
 }
 
 router.use(authenticate);
-router.get("/", requirePermission("content:read"), asyncRoute(async (req, res) => {
-  const workspaceId = typeof req.query["workspaceId"] === "string" ? req.query["workspaceId"] : undefined;
+router.get("/", requirePermission("archives.read"), asyncRoute(async (req, res) => {
+  const actor = await actorFrom(req);
+  const workspaceId = isCentralContentActor(actor)
+    ? typeof req.query["workspaceId"] === "string" ? req.query["workspaceId"] : undefined
+    : actor.workspaceId;
   sendSuccess(res, { items: await listTrash(workspaceId) });
 }));
-router.post("/restore", requirePermission("content:archive"), asyncRoute(async (req, res) => {
-  sendSuccess(res, { restored: await restoreTrash(idsFrom(req.body?.ids), await actorFrom(req)) });
+router.post("/restore", requirePermission("archives.restore"), asyncRoute(async (req, res) => {
+  const ids = idsFrom(req.body?.ids);
+  const actor = await actorFrom(req);
+  await assertTrashScope(ids, actor);
+  sendSuccess(res, { restored: await restoreTrash(ids, actor) });
 }));
-router.delete("/all", requirePermission("content:delete"), asyncRoute(async (req, res) => {
-  const workspaceId = typeof req.body?.workspaceId === "string" ? req.body.workspaceId : undefined;
+router.delete("/all", requirePermission("articles.delete"), asyncRoute(async (req, res) => {
+  const actor = await actorFrom(req);
+  const workspaceId = isCentralContentActor(actor)
+    ? typeof req.body?.workspaceId === "string" ? req.body.workspaceId : undefined
+    : actor.workspaceId;
   sendSuccess(res, { deleted: await emptyTrash(workspaceId) });
 }));
-router.delete("/admin-record/:domain/:id", requirePermission("content:delete"), asyncRoute(async (req, res) => {
-  const item = await moveAdminRecordToTrash(String(req.params["domain"] ?? ""), String(req.params["id"] ?? ""), await actorFrom(req));
+router.delete("/admin-record/:domain/:id", requirePermission("articles.delete"), asyncRoute(async (req, res) => {
+  const domain = String(req.params["domain"] ?? "");
+  const id = String(req.params["id"] ?? "");
+  const actor = await actorFrom(req);
+  if (!isCentralContentActor(actor)) {
+    const allowed = await prisma.adminRecord.findFirst({
+      where: { id, domain, workspaceId: actor.workspaceId },
+      select: { id: true },
+    });
+    if (!allowed) throw new NotFoundError("Élément administratif");
+  }
+  const item = await moveAdminRecordToTrash(domain, id, actor);
   sendSuccess(res, { trashed: true, trashId: item.id });
 }));
-router.delete("/", requirePermission("content:delete"), asyncRoute(async (req, res) => {
-  sendSuccess(res, { deleted: await destroyTrash(idsFrom(req.body?.ids)) });
+router.delete("/", requirePermission("articles.delete"), asyncRoute(async (req, res) => {
+  const ids = idsFrom(req.body?.ids);
+  const actor = await actorFrom(req);
+  await assertTrashScope(ids, actor);
+  sendSuccess(res, { deleted: await destroyTrash(ids) });
 }));
 
 export { router as trashRouter };

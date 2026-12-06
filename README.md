@@ -1,5 +1,15 @@
 # Heritia API
 
+Documentation détaillée :
+[images et conteneurs Docker](docs/DOCKER_IMAGES_ET_CONTENEURS.md).
+
+Contrats de l'espace personnel :
+[profil, Gardien, favoris, parcours et sessions](docs/PERSONAL_SPACE_API.md).
+Le [numéro officiel du Passeport culturel](docs/CULTURAL_PASSPORT_API.md) décrit
+l'attribution, la recherche administrateur et la reprise des joueurs existants.
+Le dossier `heritia-docs/17-technique/reliability` rassemble la carte des
+dépendances, les incidents et les procédures d'exploitation.
+
 API REST modulaire pour la plateforme Heritia — heritage, culture et communauté.
 
 **Stack:** Node.js · TypeScript · Express · Prisma v7 · PostgreSQL · Docker
@@ -65,6 +75,8 @@ npm run build && npm start
 
 L'API est disponible sur `http://localhost:3001`. PostgreSQL est exposé sur
 `localhost:5433` par défaut afin d'éviter les conflits avec une installation locale.
+`/health` vérifie que le processus HTTP répond ; `/ready` vérifie aussi la base API.
+Le contrôle Docker utilise `/ready`.
 
 ---
 

@@ -21,6 +21,8 @@ RUN npm ci
 
 COPY prisma.config.ts ./
 COPY prisma/ ./prisma/
+COPY src/database/seed.ts ./src/database/seed.ts
+COPY src/modules/auth/password-policy.ts ./src/modules/auth/password-policy.ts
 
 # env() dans prisma.config.ts valide que DATABASE_URL existe au chargement
 # → placeholder requis au build-time (la vraie URL est injectée au runtime)
@@ -40,8 +42,9 @@ WORKDIR /app
 COPY --from=builder /app/node_modules    ./node_modules
 COPY --from=builder /app/prisma          ./prisma
 COPY --from=builder /app/prisma.config.ts ./
+COPY --from=builder /app/src              ./src
 
 RUN chown -R heritia:heritia /app
 USER heritia
 
-CMD ["node_modules/.bin/prisma", "migrate", "deploy", "--config", "prisma.config.ts"]
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy --config prisma.config.ts && node_modules/.bin/tsx src/database/seed.ts"]

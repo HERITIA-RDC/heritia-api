@@ -20,6 +20,7 @@ import {
   NotFoundError,
   UnauthorizedError,
   BadRequestError,
+  ServiceUnavailableError,
 } from "../../utils/errors.js";
 import { env } from "../../config/env.js";
 import type {
@@ -50,6 +51,9 @@ interface AuthResult extends AuthTokens {
     roles: string[];
     administrativeIdentifier?: string;
     accountStatus?: string;
+    profileType?: "independent" | "pupil" | "student";
+    playerMode?: "EXPLORER" | "PLAYER";
+    emailVerificationStatus?: "UNVERIFIED" | "VERIFIED";
     memberships?: readonly {
       workspace: {
         id: string;
@@ -116,8 +120,19 @@ async function resolveLoginIdentity(
       0,
       -ADMINISTRATIVE_IDENTIFIER_SUFFIX.length,
     );
-    const centralProfile = await prisma.profile.findUnique({
-      where: { username },
+    const centralProfile = await prisma.profile.findFirst({
+      where: {
+        username,
+        user: {
+          roles: {
+            some: {
+              role: {
+                name: { in: ["ADMIN", "HERITIA_ADMIN"] },
+              },
+            },
+          },
+        },
+      },
       select: { userId: true },
     });
     userId = centralProfile?.userId;
@@ -159,7 +174,7 @@ async function createSession(
   });
 
   // Persister la session en DB pour permettre la révocation
-  await prisma.session.create({
+  const session = await prisma.session.create({
     data: {
       userId,
       refreshToken,
@@ -173,6 +188,7 @@ async function createSession(
     sub: userId,
     email: user.email,
     roles,
+    sessionId: session.id,
   });
 
   return { accessToken, refreshToken };
@@ -181,6 +197,12 @@ async function createSession(
 // ── Service ───────────────────────────────────────────────────────────────────
 
 export const AuthService = {
+  async issueSession(
+    userId: string,
+    meta: { userAgent?: string; ipAddress?: string },
+  ): Promise<AuthTokens> {
+    return createSession(userId, meta);
+  },
   /**
    * Inscription avec email/password.
    * Crée User + Profile + Credential + Session + token de vérification email.
@@ -286,6 +308,7 @@ export const AuthService = {
           include: {
             credentials: { where: { type: "PASSWORD" } },
             profile: true,
+            playerProfile: true,
           },
         })
       : null;
@@ -299,10 +322,7 @@ export const AuthService = {
       throw new UnauthorizedError("Account suspended", "ACCOUNT_SUSPENDED");
     }
 
-    if (
-      resolvedAdminAccount?.status === "SUSPENDED"
-      || resolvedAdminAccount?.status === "REJECTED"
-    ) {
+    if (resolvedAdminAccount?.status === "SUSPENDED") {
       throw new UnauthorizedError("Account suspended", "ACCOUNT_SUSPENDED");
     }
 
@@ -323,6 +343,14 @@ export const AuthService = {
     const tokens = await createSession(user.id, meta);
     const roles = await getUserRoles(user.id);
     const adminContext = await AdminAccessService.getAuthenticationContext(user.id);
+    const centralContext = !adminContext
+      && identifier.endsWith(ADMINISTRATIVE_IDENTIFIER_SUFFIX)
+      && roles.some((role) => role === "ADMIN" || role === "HERITIA_ADMIN")
+      ? {
+          administrativeIdentifier: identifier,
+          accountStatus: "ACTIVE",
+        }
+      : null;
 
     return {
       ...tokens,
@@ -333,7 +361,13 @@ export const AuthService = {
         displayName: user.profile?.displayName ?? null,
         emailVerified: user.emailVerified,
         roles,
-        ...(adminContext ?? {}),
+        ...(user.playerProfile ? {
+          profileType: user.playerProfile.type.toLowerCase() as "independent" | "pupil" | "student",
+          playerMode: user.playerProfile.mode,
+          accountStatus: user.status,
+          emailVerificationStatus: user.emailVerified ? "VERIFIED" as const : "UNVERIFIED" as const,
+        } : {}),
+        ...(adminContext ?? centralContext ?? {}),
       },
     };
   },
@@ -367,7 +401,6 @@ export const AuthService = {
       session.user.deletedAt
       || session.user.status !== "ACTIVE"
       || session.user.adminAccessAccount?.status === "SUSPENDED"
-      || session.user.adminAccessAccount?.status === "REJECTED"
     ) {
       throw new UnauthorizedError("Account suspended", "ACCOUNT_SUSPENDED");
     }
@@ -385,7 +418,7 @@ export const AuthService = {
       sessionId: crypto.randomUUID(),
     });
 
-    await prisma.session.create({
+    const rotatedSession = await prisma.session.create({
       data: {
         userId: session.userId,
         refreshToken: newRefreshToken,
@@ -399,6 +432,7 @@ export const AuthService = {
       sub: session.userId,
       email: session.user.email,
       roles,
+      sessionId: rotatedSession.id,
     });
 
     return { accessToken, refreshToken: newRefreshToken };
@@ -448,26 +482,61 @@ export const AuthService = {
    * Réponse générique même si email inconnu — évite l'énumération.
    */
   async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
+    const webhookUrl = env.ADMIN_EMAIL_WEBHOOK_URL ?? env.PLAYER_EMAIL_WEBHOOK_URL;
+    const resetBaseUrl = env.ADMIN_PASSWORD_RESET_BASE_URL;
+    if (!webhookUrl || !resetBaseUrl) {
+      throw new ServiceUnavailableError(
+        "La récupération du compte administratif n'est pas configurée.",
+        "EMAIL_DELIVERY_UNAVAILABLE",
+      );
+    }
     const identifier = dto.identifier ?? dto.email ?? "";
     const identity = await resolveLoginIdentity(identifier, dto.email);
     const user = identity.userId
       ? await prisma.user.findUnique({ where: { id: identity.userId } })
       : null;
 
-    if (!user) return; // Réponse identique si email inconnu
+    if (!user || user.deletedAt || user.status !== "ACTIVE"
+      || identity.adminAccount?.status === "SUSPENDED"
+      || identity.adminAccount?.status === "REJECTED") return;
+    const roles = await getUserRoles(user.id);
+    if (!identity.adminAccount && !roles.some((role) => role === "ADMIN" || role === "HERITIA_ADMIN")) return;
 
     const token = crypto.randomBytes(32).toString("hex");
-
-    await prisma.passwordReset.create({
+    const record = await prisma.passwordReset.create({
       data: {
         userId: user.id,
-        token,
+        token: crypto.createHash("sha256").update(token).digest("hex"),
         expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1h
       },
     });
-
-    // TODO: envoyer l'email
-    // await emailService.sendPasswordResetEmail(user.email, token);
+    const link = new URL(resetBaseUrl);
+    link.searchParams.set("token", token);
+    let response: Response;
+    try {
+      response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...((env.ADMIN_EMAIL_WEBHOOK_TOKEN ?? env.PLAYER_EMAIL_WEBHOOK_TOKEN)
+            ? { Authorization: `Bearer ${env.ADMIN_EMAIL_WEBHOOK_TOKEN ?? env.PLAYER_EMAIL_WEBHOOK_TOKEN}` }
+            : {}),
+        },
+        body: JSON.stringify({
+          to: user.email,
+          subject: "Réinitialisation du mot de passe HERITIA Admin",
+          text: `Utilisez ce lien pour définir un nouveau mot de passe : ${link.toString()}\nCe lien expire dans une heure.`,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      await prisma.passwordReset.delete({ where: { id: record.id } });
+      throw new ServiceUnavailableError("L'envoi du lien a échoué.", "EMAIL_DELIVERY_UNAVAILABLE");
+    }
+    if (!response.ok) {
+      await prisma.passwordReset.delete({ where: { id: record.id } });
+      throw new ServiceUnavailableError("L'envoi du lien a échoué.", "EMAIL_DELIVERY_UNAVAILABLE");
+    }
   },
 
   /**
@@ -475,7 +544,7 @@ export const AuthService = {
    */
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
     const record = await prisma.passwordReset.findUnique({
-      where: { token: dto.token },
+      where: { token: crypto.createHash("sha256").update(dto.token).digest("hex") },
     });
 
     if (!record || record.usedAt) {
@@ -488,29 +557,29 @@ export const AuthService = {
 
     const passwordHash = await bcrypt.hash(dto.newPassword, env.BCRYPT_ROUNDS);
 
-    await prisma.$transaction([
-      // Marquer le token comme utilisé
-      prisma.passwordReset.update({
+    await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ usedAt: Date | null; expiresAt: Date }>>`
+        SELECT "usedAt", "expiresAt" FROM "password_resets" WHERE "id" = ${record.id} FOR UPDATE
+      `;
+      if (!locked.length || locked[0]?.usedAt || locked[0]!.expiresAt < new Date()) {
+        throw new BadRequestError("Invalid or already used token", "TOKEN_INVALID");
+      }
+      await tx.passwordReset.update({
         where: { id: record.id },
         data: { usedAt: new Date() },
-      }),
-      // Mettre à jour le mot de passe
-      prisma.credential.updateMany({
+      });
+      await tx.credential.updateMany({
         where: { userId: record.userId, type: "PASSWORD" },
         data: { passwordHash },
-      }),
-      // Révoquer toutes les sessions actives — sécurité
-      prisma.session.updateMany({
+      });
+      await tx.session.updateMany({
         where: { userId: record.userId, revokedAt: null },
         data: { revokedAt: new Date() },
-      }),
-      prisma.adminAccessAudit.create({
-        data: {
-          actorUserId: record.userId,
-          action: "PASSWORD_RESET",
-        },
-      }),
-    ]);
+      });
+      await tx.adminAccessAudit.create({
+        data: { actorUserId: record.userId, action: "PASSWORD_RESET" },
+      });
+    });
   },
 
   /** Modifie le secret et révoque les sessions actives. */
@@ -577,6 +646,7 @@ export const AuthService = {
       where: { id: userId },
       include: {
         profile: true,
+        playerProfile: true,
         roles: { include: { role: true } },
       },
     });
@@ -584,6 +654,16 @@ export const AuthService = {
     if (!user) throw new NotFoundError("User");
 
     const adminContext = await AdminAccessService.getAuthenticationContext(userId);
+    const roles = user.roles.map((ur: { role: { name: string } }) => ur.role.name);
+    const centralContext = !adminContext
+      && user.profile?.username
+      && roles.some((role) => role === "ADMIN" || role === "HERITIA_ADMIN")
+      ? {
+          administrativeIdentifier:
+            `${user.profile.username}${ADMINISTRATIVE_IDENTIFIER_SUFFIX}`,
+          accountStatus: "ACTIVE",
+        }
+      : null;
     return {
       id: user.id,
       email: user.email,
@@ -591,12 +671,22 @@ export const AuthService = {
       username: user.profile?.username,
       displayName: user.profile?.displayName,
       avatarUrl: user.profile?.avatarUrl,
+      profileAvatarId: user.profile?.heritiaAvatarId,
+      activeProfileImage: user.profile?.profileImageKind
+        ?? (user.profile?.avatarUrl ? "PHOTO" : user.profile?.heritiaAvatarId ? "HERITIA" : null),
+      guardianAvatarId: user.playerProfile?.guardianAvatarId,
       bio: user.profile?.bio,
       country: user.profile?.country,
       locale: user.profile?.locale,
-      roles: user.roles.map((ur: { role: { name: string } }) => ur.role.name),
+      roles,
       createdAt: user.createdAt,
-      ...(adminContext ?? {}),
+      ...(user.playerProfile ? {
+        profileType: user.playerProfile.type.toLowerCase(),
+        playerMode: user.playerProfile.mode,
+        accountStatus: user.status,
+        emailVerificationStatus: user.emailVerified ? "VERIFIED" : "UNVERIFIED",
+      } : {}),
+      ...(adminContext ?? centralContext ?? {}),
     };
   },
 };

@@ -18,6 +18,7 @@ import {
   type ContributionAction,
   type ContributionStatus,
 } from "./content-workflow.js";
+import type { WorkspaceType } from "../admin-access/admin-access.catalog.js";
 
 export type ContentActor = {
   userId: string;
@@ -26,7 +27,7 @@ export type ContentActor = {
   roles: readonly string[];
   workspaceId: string;
   workspaceName: string;
-  workspaceType: "HERITIA";
+  workspaceType: WorkspaceType;
 };
 
 type JsonObject = Record<string, unknown>;

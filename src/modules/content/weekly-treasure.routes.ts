@@ -12,6 +12,10 @@ import {
   weeklyTreasureRepublishAt,
   weekStartAt,
 } from "./weekly-treasure.schema.js";
+import {
+  contentActorFrom,
+  isCentralContentActor,
+} from "./content-actor.js";
 
 const ACTIVE_TREASURE_STATUSES = ["DRAFT", "PUBLISHED"];
 
@@ -29,8 +33,15 @@ function isUniqueConflict(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
 
-function owner(item: { authorId: string }, req: Request): void {
-  if (!req.user || item.authorId !== req.user.sub) {
+function owner(
+  item: { authorId: string },
+  req: Request,
+  allowCentral = false,
+): void {
+  const central = req.user?.roles.some((role) =>
+    ["ADMIN", "HERITIA_ADMIN"].includes(role)
+  );
+  if (!req.user || (item.authorId !== req.user.sub && !(allowCentral && central))) {
     throw new ForbiddenError("Seul l’auteur peut modifier cette publication.", "TREASURE_NOT_OWNER");
   }
 }
@@ -44,8 +55,11 @@ const asyncRoute = (
 const adminRouter = Router();
 adminRouter.use(authenticate);
 
-adminRouter.get("/", requirePermission("content:read"), asyncRoute(async (req, res) => {
-  const workspaceId = typeof req.query["workspaceId"] === "string" ? req.query["workspaceId"] : undefined;
+adminRouter.get("/", requirePermission("articles.read"), asyncRoute(async (req, res) => {
+  const actor = await contentActorFrom(req);
+  const workspaceId = isCentralContentActor(actor)
+    ? typeof req.query["workspaceId"] === "string" ? req.query["workspaceId"] : undefined
+    : actor.workspaceId;
   const items = await prisma.weeklyTreasure.findMany({
     where: workspaceId ? { workspaceId } : undefined,
     orderBy: [{ weekStart: "desc" }, { createdAt: "desc" }],
@@ -53,10 +67,10 @@ adminRouter.get("/", requirePermission("content:read"), asyncRoute(async (req, r
   sendSuccess(res, { items: items.map(publicData) });
 }));
 
-adminRouter.post("/", requirePermission("content:write"), asyncRoute(async (req, res) => {
+adminRouter.post("/", requirePermission("articles.create"), asyncRoute(async (req, res) => {
   if (!req.user) throw new ForbiddenError();
   const draft = parseWeeklyTreasureDraft(req.body?.data);
-  const actor = req.body?.actor;
+  const actor = await contentActorFrom(req);
   const user = await prisma.user.findUnique({ where: { id: req.user.sub }, include: { profile: true } });
   if (!user || user.deletedAt || user.status !== "ACTIVE") throw new ForbiddenError("Compte inactif.");
   const currentWeek = weekStartAt(new Date());
@@ -81,8 +95,8 @@ adminRouter.post("/", requirePermission("content:write"), asyncRoute(async (req,
       linkedArticleSlug: draft.linkedArticleSlug || null,
       authorId: user.id,
       authorName: user.profile?.displayName || user.email,
-      workspaceId: typeof actor?.workspaceId === "string" ? actor.workspaceId.slice(0, 120) : "heritia-platform",
-      workspaceName: typeof actor?.workspaceName === "string" ? actor.workspaceName.slice(0, 160) : "Administration HERITIA",
+      workspaceId: actor.workspaceId.slice(0, 120),
+      workspaceName: actor.workspaceName.slice(0, 160),
       weekStart: currentWeek,
     } });
     sendSuccess(res, publicData(item), undefined, 201);
@@ -92,7 +106,7 @@ adminRouter.post("/", requirePermission("content:write"), asyncRoute(async (req,
   }
 }));
 
-adminRouter.patch("/:id", requirePermission("content:write"), asyncRoute(async (req, res) => {
+adminRouter.patch("/:id", requirePermission("articles.update"), asyncRoute(async (req, res) => {
   const draft = parseWeeklyTreasureDraft(req.body?.data);
   const id = String(req.params["id"] ?? "");
   const existing = await prisma.weeklyTreasure.findUnique({ where: { id } });
@@ -109,11 +123,11 @@ adminRouter.patch("/:id", requirePermission("content:write"), asyncRoute(async (
   sendSuccess(res, publicData(await prisma.weeklyTreasure.findUnique({ where: { id } })));
 }));
 
-adminRouter.post("/:id/publish", requirePermission("content:publish"), asyncRoute(async (req, res) => {
+adminRouter.post("/:id/publish", requirePermission("articles.submit"), asyncRoute(async (req, res) => {
   const id = String(req.params["id"] ?? "");
   const existing = await prisma.weeklyTreasure.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("Trésor de la semaine");
-  owner(existing, req);
+  owner(existing, req, true);
   if (existing.status !== "DRAFT") throw new ConflictError("Ce trésor n’est plus un brouillon.", "TREASURE_NOT_DRAFT");
   if (existing.weekStart.getTime() !== weekStartAt(new Date()).getTime()) {
     throw new ConflictError("La semaine de ce brouillon est terminée. Il ne peut plus être publié.", "TREASURE_WEEK_ENDED");
@@ -128,11 +142,11 @@ adminRouter.post("/:id/publish", requirePermission("content:publish"), asyncRout
   sendSuccess(res, publicData(await prisma.weeklyTreasure.findUnique({ where: { id } })));
 }));
 
-adminRouter.post("/:id/archive", requirePermission("content:archive"), asyncRoute(async (req, res) => {
+adminRouter.post("/:id/archive", requirePermission("articles.archive"), asyncRoute(async (req, res) => {
   const id = String(req.params["id"] ?? "");
   const existing = await prisma.weeklyTreasure.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("Trésor de la semaine");
-  owner(existing, req);
+  owner(existing, req, true);
   if (existing.status === "ARCHIVED") throw new ConflictError("Ce trésor est déjà archivé.", "TREASURE_ALREADY_ARCHIVED");
   const version = Number(req.body?.version);
   if (!Number.isInteger(version) || version < 1) throw new BadRequestError("Version invalide.", "INVALID_VERSION");
@@ -144,11 +158,11 @@ adminRouter.post("/:id/archive", requirePermission("content:archive"), asyncRout
   sendSuccess(res, publicData(await prisma.weeklyTreasure.findUnique({ where: { id } })));
 }));
 
-adminRouter.post("/:id/republish", requirePermission("content:publish"), asyncRoute(async (req, res) => {
+adminRouter.post("/:id/republish", requirePermission("articles.submit"), asyncRoute(async (req, res) => {
   const id = String(req.params["id"] ?? "");
   const existing = await prisma.weeklyTreasure.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("Trésor de la semaine");
-  owner(existing, req);
+  owner(existing, req, true);
   if (existing.status !== "ARCHIVED") throw new ConflictError("Seul un trésor archivé peut être republié.", "TREASURE_NOT_ARCHIVED");
   const now = new Date();
   const currentWeek = weekStartAt(new Date());
@@ -194,11 +208,11 @@ adminRouter.post("/:id/republish", requirePermission("content:publish"), asyncRo
   }
 }));
 
-adminRouter.delete("/:id", requirePermission("content:delete"), asyncRoute(async (req, res) => {
+adminRouter.delete("/:id", requirePermission("articles.delete"), asyncRoute(async (req, res) => {
   const id = String(req.params["id"] ?? "");
   const existing = await prisma.weeklyTreasure.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("Trésor de la semaine");
-  owner(existing, req);
+  owner(existing, req, true);
   if (existing.status !== "ARCHIVED") throw new ConflictError("Archivez ce trésor avant de le déplacer vers la corbeille.", "TREASURE_NOT_ARCHIVED");
   const version = Number(req.body?.version);
   if (!Number.isInteger(version) || version !== existing.version) throw new ConflictError("Cette archive a été modifiée entre-temps.", "VERSION_CONFLICT");

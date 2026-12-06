@@ -44,8 +44,12 @@ services:
       # Pas de `target` — utilise le dernier stage (migrator) par défaut
     container_name: heritia-migrate
     restart: no   # ne pas relancer un job one-shot après exit 0
+    env_file:
+      - path: .env.bootstrap
+        required: false
     environment:
       DATABASE_URL: ${API_DATABASE_URL_DOCKER:?API_DATABASE_URL_DOCKER requis}
+      NODE_ENV: production
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,6 +73,7 @@ services:
     volumes:
       - heritia_media_data:/app/media
       - heritia_admin_access_documents:/app/storage/admin-access
+      - heritia_player_documents:/app/storage/player-documents
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,7 +83,7 @@ services:
       - default
       - heritia-content
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:${PORT:-3001}/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${PORT:-3001}/ready || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -89,6 +94,7 @@ volumes:
     name: heritia_postgres_data
   heritia_media_data:
   heritia_admin_access_documents:
+  heritia_player_documents:
 
 networks:
   heritia-content:

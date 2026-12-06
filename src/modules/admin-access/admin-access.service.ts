@@ -37,6 +37,10 @@ import {
   DOCUMENT_REQUIREMENTS,
   type DocumentRequirement,
 } from "./document-requirements.js";
+import {
+  createNotificationRecord,
+  type NotificationCategory,
+} from "../admin/notification-record.js";
 
 const applicationInclude = {
   account: true,
@@ -86,6 +90,19 @@ export interface AccessApplicationView {
   documentCount: number;
   documents?: AccessApplicationDocumentView[];
   reviewNote?: string;
+  applicantEmail?: string;
+  phone?: string;
+  city?: string;
+  country?: string;
+  address?: string;
+  specialization?: string;
+  currentRole?: string;
+  decisionHistory: {
+    type: string;
+    note?: string;
+    reviewerName: string;
+    decidedAt: string;
+  }[];
 }
 
 interface Reviewer {
@@ -171,23 +188,30 @@ async function createNotification(
     title: string;
     message: string;
     type: string;
+    category?: NotificationCategory;
+    resource?: string;
+    resourcePath?: string;
   },
 ): Promise<void> {
-  await tx.adminRecord.create({
-    data: {
-      domain: "notifications",
-      workspaceId: "heritia-platform",
-      ownerUserId: input.ownerUserId,
-      status: "UNREAD",
-      data: jsonInput({
-        applicationId: input.applicationId,
-        title: input.title,
-        message: input.message,
-        type: input.type,
-        read: false,
-        createdAt: new Date().toISOString(),
-      }),
-    },
+  const account = input.ownerUserId
+    ? await tx.adminAccessAccount.findUnique({
+        where: { userId: input.ownerUserId },
+        select: { institutionId: true },
+      })
+    : null;
+  await createNotificationRecord(tx, {
+    targetUserId: input.ownerUserId ?? "*",
+    actor: "Équipe HERITIA",
+    action: input.title,
+    resource: input.resource ?? "Dossier d'accès administratif",
+    resourceId: input.applicationId,
+    resourcePath: input.resourcePath ?? "/access-status",
+    workspaceId: input.ownerUserId
+      ? account?.institutionId ?? `expert-${input.ownerUserId}`
+      : "heritia-platform",
+    workspaceName: input.ownerUserId ? "Votre espace HERITIA" : "Administration HERITIA",
+    category: input.category ?? "VERIFICATION",
+    detail: input.message,
   });
 }
 
@@ -262,6 +286,19 @@ function toApplicationView(
         }
       : {}),
     ...(application.reviewNote ? { reviewNote: application.reviewNote } : {}),
+    applicantEmail: application.applicantUser.email,
+    phone: application.institution?.phone ?? application.professionalProfile?.phone ?? undefined,
+    city: application.institution?.city ?? undefined,
+    country: application.institution?.country ?? undefined,
+    address: application.institution?.address ?? undefined,
+    specialization: application.professionalProfile?.specialization ?? undefined,
+    currentRole: application.professionalProfile?.currentRole ?? undefined,
+    decisionHistory: application.decisions.map((decision) => ({
+      type: decision.type,
+      ...(decision.note ? { note: decision.note } : {}),
+      reviewerName: decision.reviewerName,
+      decidedAt: decision.decidedAt.toISOString(),
+    })),
   };
 }
 
@@ -428,8 +465,18 @@ async function createInstitutionApplication(
     await createNotification(tx, {
       applicationId,
       title: "Nouvelle demande institutionnelle",
-      message: `${input.organizationName} a transmis une demande d'accès.`,
+      message: `${input.organizationName} a soumis une demande ${ADMIN_ACCESS_CATALOG[input.accessType].label} en attente de vérification.`,
       type: "ADMIN_ACCESS_APPLICATION_SUBMITTED",
+      resource: input.organizationName,
+      resourcePath: `/admin/verification?applicationId=${applicationId}`,
+    });
+    await createNotification(tx, {
+      applicationId,
+      ownerUserId: user.id,
+      title: "Demande reçue",
+      message: "Votre dossier a été transmis à HERITIA et attend une vérification.",
+      type: "ADMIN_ACCESS_APPLICATION_RECEIVED",
+      resource: input.organizationName,
     });
 
     return tx.adminAccessApplication.findUniqueOrThrow({
@@ -514,8 +561,18 @@ async function createProfessionalApplication(
     await createNotification(tx, {
       applicationId,
       title: "Nouvelle demande professionnelle",
-      message: `${input.firstName} ${input.lastName} a transmis une demande d'accès.`,
+      message: `${input.firstName} ${input.lastName} a soumis une demande ${ADMIN_ACCESS_CATALOG[input.accessType].label} en attente de vérification.`,
       type: "ADMIN_ACCESS_APPLICATION_SUBMITTED",
+      resource: `${input.firstName} ${input.lastName}`,
+      resourcePath: `/admin/verification?applicationId=${applicationId}`,
+    });
+    await createNotification(tx, {
+      applicationId,
+      ownerUserId: user.id,
+      title: "Demande reçue",
+      message: "Votre dossier a été transmis à HERITIA et attend une vérification.",
+      type: "ADMIN_ACCESS_APPLICATION_RECEIVED",
+      resource: `${input.firstName} ${input.lastName}`,
     });
 
     return tx.adminAccessApplication.findUniqueOrThrow({
@@ -750,6 +807,18 @@ export const AdminAccessService = {
             approvalRound: { increment: 1 },
           },
         });
+        await createNotification(tx, {
+          applicationId: input.applicationId,
+          ownerUserId: current.application.applicantUserId,
+          title: nextStatus === "REPLACEMENT_REQUIRED"
+            ? "Document à remplacer"
+            : "Document rejeté",
+          message: input.decision.note
+            ?? `Le document « ${current.name} » doit être remplacé avant la reprise de l'examen.`,
+          type: `ADMIN_DOCUMENT_${nextStatus}`,
+          category: "REVISION_REQUIRED",
+          resourcePath: "/access-status",
+        });
       }
       await tx.adminAccessAudit.create({
         data: {
@@ -957,6 +1026,26 @@ export const AdminAccessService = {
             action: "DOCUMENT_REPLACED",
             metadata: jsonInput({ documentId: document.id }),
           },
+        });
+        await createNotificationRecord(tx, {
+          targetUserId: "*",
+          actor: "Candidat HERITIA",
+          action: "a remplacé un document",
+          resource: requirement.name,
+          resourceId: document.applicationId,
+          resourcePath: `/admin/verification?applicationId=${document.applicationId}`,
+          workspaceId: "heritia-platform",
+          workspaceName: "Administration HERITIA",
+          category: "VERIFICATION",
+          detail: "Le document corrigé est disponible pour une nouvelle vérification.",
+        });
+        await createNotification(tx, {
+          applicationId: document.applicationId,
+          ownerUserId: input.userId,
+          title: "Document reçu",
+          message: `Le document « ${requirement.name} » a été transmis pour une nouvelle vérification.`,
+          type: "ADMIN_DOCUMENT_REPLACED",
+          resource: requirement.name,
         });
         return next;
       });

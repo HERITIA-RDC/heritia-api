@@ -32,8 +32,34 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
 
+  const dependencyCode = err instanceof Error && "code" in err
+    ? String((err as Error & { code?: unknown }).code)
+    : undefined;
+  if (dependencyCode && [
+    "P1001", "P1002", "P1008", "P1017", "P2024",
+    "ECONNREFUSED", "ETIMEDOUT", "57P01", "08006",
+  ].includes(dependencyCode)) {
+    console.error(JSON.stringify({
+      at: new Date().toISOString(),
+      event: "dependency_unavailable",
+      requestId: res.locals.requestId,
+      dependency: "postgresql_api",
+      code: dependencyCode,
+    }));
+    sendError(res, "Le service est temporairement indisponible. Réessayez plus tard.", "DATABASE_UNAVAILABLE", 503);
+    return;
+  }
+
   // ── 3. Erreur inattendue — log complet en dev, message générique en prod ──
-  console.error("[Unhandled Error]", err);
+  const error = err as Error & { code?: string };
+  console.error(JSON.stringify({
+    at: new Date().toISOString(),
+    event: "request_error",
+    requestId: res.locals.requestId,
+    kind: error?.name ?? "UnknownError",
+    code: error?.code,
+    location: error?.stack?.split("\n").slice(1, 3).map((line) => line.trim()),
+  }));
 
   sendError(
     res,

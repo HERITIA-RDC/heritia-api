@@ -14,7 +14,7 @@ const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "production", "test"])
     .default("development"),
-  PORT: z.coerce.number().int().positive().default(3000),
+  PORT: z.coerce.number().int().positive().default(3001),
   API_PREFIX: z.string().default("/api/v1"),
 
   // Database
@@ -44,6 +44,21 @@ const envSchema = z.object({
     .string()
     .default("storage/admin-access"),
   PUBLIC_API_URL: z.string().url().optional(),
+  PLAYER_EMAIL_WEBHOOK_URL: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
+  PLAYER_EMAIL_WEBHOOK_TOKEN: z.string().optional(),
+  ADMIN_EMAIL_WEBHOOK_URL: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
+  ADMIN_EMAIL_WEBHOOK_TOKEN: z.string().optional(),
+  ADMIN_PASSWORD_RESET_BASE_URL: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
+  PLAYER_DOCUMENT_STORAGE_DIR: z.string().default("storage/player-documents"),
 });
 
 // Parse et valide — crash si invalide

@@ -30,7 +30,7 @@ export async function getPublicHeritiaStats(): Promise<PublicHeritiaStats> {
     published,
   ] = await Promise.all([
     prisma.user.count({ where: { status: "ACTIVE", deletedAt: null } }),
-    prisma.adminRecord.count({ where: { domain: "institutions" } }),
+    prisma.adminInstitution.count({ where: { status: "VERIFIED" } }),
     prisma.adminRecord.count({ where: { domain: "communities" } }),
     prisma.weeklyTreasure.count({ where: { status: "PUBLISHED" } }),
     queryDocs<PublishedCountsRow>(`

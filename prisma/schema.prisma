@@ -40,6 +40,30 @@ enum UserStatus {
   DELETED
 }
 
+enum PlayerProfileType {
+  INDEPENDENT
+  PUPIL
+  STUDENT
+}
+
+enum PlayerMode {
+  EXPLORER
+  PLAYER
+}
+
+enum PlayerAffiliationStatus {
+  DECLARED
+  VERIFIED
+  REVOKED
+}
+
+enum PlayerDocumentStatus {
+  PENDING_REVIEW
+  VERIFIED
+  REVISION_REQUIRED
+  REJECTED
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // MODULE: USERS
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -70,6 +94,11 @@ model User {
   adminAccessReviews AdminAccessDecision[] @relation("AdminAccessReviewer")
   adminDocumentReviews AdminDocumentDecision[] @relation("AdminDocumentReviewer")
   adminAccessAudits AdminAccessAudit[] @relation("AdminAccessAuditActor")
+  playerProfile PlayerProfile?
+  culturalPassport CulturalPassport?
+  playerRegistrations PlayerRegistration[]
+  playerReviews PlayerAffiliation[] @relation("PlayerAffiliationReviewer")
+  playerAffiliationDecisions PlayerAffiliationDecision[]
 
   @@map("users") // nom de table en snake_case en DB
 }
@@ -117,6 +146,8 @@ model Profile {
   username    String   @unique
   displayName String?
   avatarUrl   String?
+  heritiaAvatarId String?
+  profileImageKind String?
   bio         String?
   country     String?  // important pour une plateforme culturelle
   locale      String   @default("fr")
@@ -126,6 +157,201 @@ model Profile {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("profiles")
+}
+
+/// Identité et progression du compte Web, indépendantes des droits administratifs.
+model PlayerProfile {
+  userId String @id
+  type PlayerProfileType
+  mode PlayerMode @default(EXPLORER)
+  firstName String
+  lastName String
+  birthDate DateTime?
+  sex String?
+  country String?
+  experiencePoints Int @default(0)
+  guardianAvatarId String?
+  notificationSoundEnabled Boolean @default(true)
+  notificationEmailEnabled Boolean @default(true)
+  notificationMessageEnabled Boolean @default(true)
+  notificationInstitutionEnabled Boolean @default(true)
+  reduceMotion Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  affiliations PlayerAffiliation[]
+  favorites PlayerFavorite[]
+  journeyEvents PlayerJourneyEvent[]
+
+  @@index([type, mode])
+  @@map("player_profiles")
+}
+
+/// Numéro officiel conservé indépendamment des changements de profil et d'affiliation.
+model CulturalPassport {
+  id String @id @default(cuid())
+  userId String @unique
+  passportNumber String @unique
+  initials String
+  sequenceNumber Int
+  issuedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sequence CulturalPassportSequence @relation(fields: [initials], references: [initials], onDelete: Restrict)
+
+  @@unique([initials, sequenceNumber])
+  @@map("cultural_passports")
+}
+
+/// Compteur transactionnel propre à chaque paire d'initiales.
+model CulturalPassportSequence {
+  initials String @id
+  lastNumber Int
+  exhaustedAt DateTime?
+  passports CulturalPassport[]
+
+  @@map("cultural_passport_sequences")
+}
+
+/// Une demande OTP ne crée aucun compte avant la vérification de l'adresse.
+model PlayerRegistration {
+  id String @id @default(cuid())
+  email String
+  username String
+  payload Json
+  passwordHash String
+  otpHash String
+  expiresAt DateTime
+  resendAvailableAt DateTime
+  attemptsRemaining Int @default(5)
+  verifiedAt DateTime?
+  userId String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([email, expiresAt])
+  @@map("player_registrations")
+}
+
+/// Le rattachement déclaré est visible avant l'examen des justificatifs.
+model PlayerAffiliation {
+  id String @id @default(cuid())
+  playerUserId String
+  institutionId String?
+  declaredInstitutionName String
+  declaredInstitutionCity String?
+  status PlayerAffiliationStatus @default(DECLARED)
+  educationLevel String?
+  className String?
+  studyField String?
+  faculty String?
+  program String?
+  academicYear String?
+  studentNumber String?
+  reviewerId String?
+  reviewNote String?
+  verifiedAt DateTime?
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  player PlayerProfile @relation(fields: [playerUserId], references: [userId], onDelete: Cascade)
+  institution AdminInstitution? @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+  reviewer User? @relation("PlayerAffiliationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  documents PlayerDocument[]
+  decisions PlayerAffiliationDecision[]
+
+  @@index([institutionId, status])
+  @@index([playerUserId, status])
+  @@map("player_affiliations")
+}
+
+model PlayerDocument {
+  id String @id @default(cuid())
+  affiliationId String
+  kind String
+  fileName String
+  mimeType String
+  size Int
+  storageKey String
+  status PlayerDocumentStatus @default(PENDING_REVIEW)
+  reviewNote String?
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  affiliation PlayerAffiliation @relation(fields: [affiliationId], references: [id], onDelete: Cascade)
+  revisions PlayerDocumentRevision[]
+
+  @@unique([affiliationId, kind])
+  @@map("player_documents")
+}
+
+/// Anciennes versions privées conservées lorsqu'un joueur corrige une pièce.
+model PlayerDocumentRevision {
+  id String @id @default(cuid())
+  documentId String
+  fileName String
+  mimeType String
+  size Int
+  storageKey String
+  replacedAt DateTime @default(now())
+
+  document PlayerDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, replacedAt])
+  @@map("player_document_revisions")
+}
+
+model PlayerAffiliationDecision {
+  id String @id @default(cuid())
+  affiliationId String
+  actorUserId String
+  action String
+  note String?
+  createdAt DateTime @default(now())
+
+  affiliation PlayerAffiliation @relation(fields: [affiliationId], references: [id], onDelete: Cascade)
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([affiliationId, createdAt])
+  @@map("player_affiliation_decisions")
+}
+
+model PlayerFavorite {
+  id String @id @default(cuid())
+  playerUserId String
+  resourceKind String
+  resourceId String
+  createdAt DateTime @default(now())
+
+  player PlayerProfile @relation(fields: [playerUserId], references: [userId], onDelete: Cascade)
+
+  @@unique([playerUserId, resourceKind, resourceId])
+  @@index([playerUserId, createdAt])
+  @@map("player_favorites")
+}
+
+model PlayerJourneyEvent {
+  id String @id @default(cuid())
+  playerUserId String
+  eventKey String
+  type String
+  expeditionId String
+  stepId String?
+  answer String?
+  createdAt DateTime @default(now())
+
+  player PlayerProfile @relation(fields: [playerUserId], references: [userId], onDelete: Cascade)
+
+  @@unique([playerUserId, eventKey])
+  @@index([playerUserId, createdAt])
+  @@index([expeditionId])
+  @@map("player_journey_events")
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -208,6 +434,11 @@ model PasswordReset {
   token     String    @unique
   expiresAt DateTime
   usedAt    DateTime?
+  otpHash   String?
+  attemptsRemaining Int @default(5)
+  resendAvailableAt DateTime?
+  resetGrantHash String? @unique
+  grantExpiresAt DateTime?
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -385,6 +616,7 @@ model AdminInstitution {
   applications  AdminAccessApplication[]
   accounts      AdminAccessAccount[]
   affiliations  AdminAffiliation[]
+  playerAffiliations PlayerAffiliation[]
 
   @@index([status, name])
   @@index([accessType, status])

@@ -45,7 +45,7 @@ const asyncRoute = (
 router.post(
   "/",
   authenticate,
-  requirePermission("content:write"),
+  requirePermission("articles.create"),
   express.raw({ type: "*/*", limit: "25mb" }),
   asyncRoute(async (req, res) => {
     const mimeType = req.headers["content-type"]?.split(";")[0]?.toLowerCase() ?? "";

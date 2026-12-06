@@ -11,6 +11,7 @@ export interface AccessTokenPayload {
   sub: string;   // userId
   email: string;
   roles: string[];
+  sessionId?: string;
 }
 
 export interface RefreshTokenPayload {

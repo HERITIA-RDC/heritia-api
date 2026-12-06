@@ -89,6 +89,7 @@ const PERMISSIONS = [
   { name: "communities.read", description: "Consulter les communautés" },
   { name: "communities.moderate", description: "Modérer les communautés" },
   { name: "players.read", description: "Consulter les joueurs" },
+  { name: "players.review", description: "Examiner les affiliations des joueurs" },
   { name: "governance.read", description: "Consulter la gouvernance" },
   { name: "assignments.read", description: "Consulter les affectations" },
   { name: "assignments.update", description: "Mettre à jour les affectations" },
@@ -197,6 +198,9 @@ async function upsertCentralAccount(config: CentralAccountConfig): Promise<void>
     );
   }
 
+  const synchronizePassword = process.env["HERITIA_BOOTSTRAP_SYNC_PASSWORDS"]
+    ?.trim()
+    .toLowerCase() === "true";
   const passwordHash = await bcrypt.hash(config.password, 12);
   const user = existingEmail ?? (existingProfile
     ? await prisma.user.findUniqueOrThrow({
@@ -238,7 +242,7 @@ async function upsertCentralAccount(config: CentralAccountConfig): Promise<void>
         type: "PASSWORD",
       },
     },
-    update: {},
+    update: synchronizePassword ? { passwordHash } : {},
     create: {
       userId: user.id,
       type: "PASSWORD",
@@ -263,10 +267,26 @@ async function upsertCentralAccount(config: CentralAccountConfig): Promise<void>
     },
   });
 
+  // Les deux comptes centraux n'ont jamais le même niveau de privilège.
+  const conflictingRoleName = config.roleName === "ADMIN"
+    ? "HERITIA_ADMIN"
+    : "ADMIN";
+  const conflictingRole = await prisma.role.findUnique({
+    where: { name: conflictingRoleName },
+  });
+  if (conflictingRole) {
+    await prisma.userRole.deleteMany({
+      where: {
+        userId: user.id,
+        roleId: conflictingRole.id,
+      },
+    });
+  }
+
   console.log(`  ✓ ${config.label}: ${config.identifier}`);
 }
 
-async function bootstrapCentralAccounts(): Promise<void> {
+async function bootstrapCentralAccounts(): Promise<boolean> {
   const accounts = [
     readCentralAccountConfig(
       "HERITIA_SUPER_ADMIN",
@@ -282,13 +302,14 @@ async function bootstrapCentralAccounts(): Promise<void> {
 
   if (accounts.length === 0) {
     console.log("  → Aucun compte central configuré dans l'environnement.");
-    return;
+    return false;
   }
 
   console.log("  → Creating central HERITIA accounts...");
   for (const account of accounts) {
     await upsertCentralAccount(account);
   }
+  return true;
 }
 
 async function main() {
@@ -329,7 +350,14 @@ async function main() {
   }
 
   // 4. Créer l'admin par défaut (dev uniquement)
-  if (process.env["NODE_ENV"] !== "production") {
+  // Les comptes centraux sont créés uniquement lorsque leurs variables
+  // d'environnement sont complètement renseignées.
+  const centralAccountsConfigured = await bootstrapCentralAccounts();
+
+  if (
+    process.env["NODE_ENV"] !== "production"
+    && !centralAccountsConfigured
+  ) {
     console.log("  → Creating default admin user (dev only)...");
     const adminRole = await prisma.role.findUniqueOrThrow({ where: { name: "ADMIN" } });
     const passwordHash = await bcrypt.hash("Admin1234!", 10);

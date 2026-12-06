@@ -77,8 +77,27 @@ export const contributionDraftSchema = z.object({
 
 export type ContributionDraft = z.infer<typeof contributionDraftSchema>;
 
+function contributionSlug(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const data = value as Record<string, unknown>;
+  if (typeof data["slug"] !== "string" || data["slug"].trim()) return value;
+  if (typeof data["title"] !== "string") return value;
+  const slug = data["title"]
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 240)
+    .replace(/-+$/g, "");
+  return {
+    ...data,
+    slug: slug.length >= 3 ? slug : "contribution",
+  };
+}
+
 export function parseContributionDraft(value: unknown): ContributionDraft {
-  const result = contributionDraftSchema.safeParse(value);
+  const result = contributionDraftSchema.safeParse(contributionSlug(value));
   if (!result.success) {
     const message = result.error.issues
       .map((issue) => `${issue.path.join(".") || "data"}: ${issue.message}`)
@@ -206,8 +225,63 @@ const resourceDraftSchema = z.object({
   detail: z.string().trim().max(10_000),
 }).strict();
 
-export function parseResourceDraft(value: unknown): z.infer<typeof resourceDraftSchema> {
-  const result = resourceDraftSchema.safeParse(value);
+const articleSourceSchema = z.object({
+  label: z.string().trim().min(2).max(240),
+  url: z.string().url().max(1_000).optional(),
+  author: z.string().trim().max(200).optional(),
+  publication: z.string().trim().max(200).optional(),
+  publishedAt: z.string().date().optional(),
+}).strict();
+
+const articleDraftSchema = resourceDraftSchema.extend({
+  subtitle: z.string().trim().max(320).optional(),
+  slug: z.string().trim().min(3).max(240)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .optional(),
+  summary: z.string().trim().min(10).max(1_500).optional(),
+  content: z.string().trim().min(10).max(100_000).optional(),
+  authorName: z.string().trim().max(200).optional(),
+  language: z.string().trim().min(2).max(20).default("fr-CD"),
+  tags: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
+  location: z.string().trim().max(240).optional(),
+  period: z.string().trim().max(160).optional(),
+  contentDate: z.string().trim().max(40).optional(),
+  coverImageUrl: z.string().url().max(1_000).optional(),
+  galleryUrls: z.array(z.string().url().max(1_000)).max(20).default([]),
+  audioUrl: z.string().url().max(1_000).optional(),
+  videoUrl: z.string().url().max(1_000).optional(),
+  sources: z.array(articleSourceSchema).max(50).default([]),
+  references: z.array(z.string().trim().min(1).max(1_000)).max(50).default([]),
+  seoTitle: z.string().trim().max(70).optional(),
+  seoDescription: z.string().trim().max(180).optional(),
+  featured: z.boolean().default(false),
+  estimatedReadingMinutes: z.number().int().positive().max(600).optional(),
+}).strict().superRefine((article, ctx) => {
+  if (!article.detail && !article.summary && !article.content) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["content"],
+      message: "Un résumé, un détail ou un contenu d'article est requis.",
+    });
+  }
+  if (new Set(article.tags).size !== article.tags.length) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["tags"],
+      message: "Les mots-clés doivent être uniques.",
+    });
+  }
+});
+
+export type ResourceDraft = z.infer<typeof articleDraftSchema>
+  | z.infer<typeof resourceDraftSchema>;
+
+export function parseResourceDraft(
+  value: unknown,
+  domain?: string,
+): ResourceDraft {
+  const schema = domain === "articles" ? articleDraftSchema : resourceDraftSchema;
+  const result = schema.safeParse(value);
   if (!result.success) {
     throw new BadRequestError(
       result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "),

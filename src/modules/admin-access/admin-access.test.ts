@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";
-import { ADMIN_ACCESS_CATALOG, expectedKind } from "./admin-access.catalog.js";
+import {
+  ADMIN_ACCESS_CATALOG,
+  ADMIN_ACCESS_PERMISSIONS,
+  expectedKind,
+} from "./admin-access.catalog.js";
 import {
   parseDocumentManifest,
   parseInstitutionApplication,
@@ -26,6 +30,28 @@ test("le catalogue serveur conserve les treize catégories administratives", () 
       assert.ok(requirements.length >= 3);
       assert.ok(requirements.some((document) => document.required));
     }
+  }
+});
+
+test("les administrateurs institutionnels peuvent charger leurs affectations", () => {
+  const institutionTypes = [
+    "SCHOOL_ADMIN",
+    "UNIVERSITY_ADMIN",
+    "MUSEUM_ADMIN",
+    "NATIONAL_PARK_ADMIN",
+    "COMMUNITY_ADMIN",
+  ] as const;
+
+  for (const accessType of institutionTypes) {
+    assert.ok(
+      ADMIN_ACCESS_PERMISSIONS[accessType].includes("assignments.read"),
+    );
+    assert.ok(
+      ADMIN_ACCESS_PERMISSIONS[accessType].includes("assignments.update"),
+    );
+    assert.ok(
+      ADMIN_ACCESS_PERMISSIONS[accessType].includes("communities.read"),
+    );
   }
 });
 

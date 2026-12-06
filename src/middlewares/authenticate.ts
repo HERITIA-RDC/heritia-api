@@ -47,12 +47,33 @@ export function authenticate(
         where: { userId: payload.sub },
         select: { status: true },
       }),
-    ]).then(([user, adminAccount]) => {
+      payload.sessionId
+        ? prisma.session.findUnique({
+            where: { id: payload.sessionId },
+            select: { userId: true, revokedAt: true, expiresAt: true },
+          })
+        : Promise.resolve(null),
+    ]).then(([user, adminAccount, session]) => {
       if (!user || user.deletedAt || user.status !== "ACTIVE") {
         throw new UnauthorizedError("Account inactive", "ACCOUNT_INACTIVE");
       }
-      if (adminAccount?.status === "SUSPENDED" || adminAccount?.status === "REJECTED") {
+      if (adminAccount?.status === "SUSPENDED") {
         throw new UnauthorizedError("Account suspended", "ACCOUNT_SUSPENDED");
+      }
+      if (adminAccount?.status === "REJECTED") {
+        const ownStatus = req.method === "GET"
+          && req.originalUrl.split("?")[0]?.endsWith("/admin-access/me/application");
+        const ownNotifications = req.originalUrl.split("?")[0]?.includes("/admin-access/me/notifications")
+          && (req.method === "GET" || req.method === "PATCH");
+        if (!ownStatus && !ownNotifications) {
+          throw new UnauthorizedError("Account rejected", "ACCOUNT_REJECTED");
+        }
+      }
+      if (payload.sessionId && (
+        !session || session.userId !== payload.sub
+        || session.revokedAt || session.expiresAt <= new Date()
+      )) {
+        throw new UnauthorizedError("Session expirée ou révoquée.", "SESSION_INVALID");
       }
       req.user = payload;
       next();

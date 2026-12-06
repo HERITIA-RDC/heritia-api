@@ -1,11 +1,13 @@
 import type { Request, RequestHandler } from "express";
 import { Router } from "express";
 import { env } from "../../config/env.js";
+import { prisma } from "../../lib/prisma.js";
 import { authenticate } from "../../middlewares/authenticate.js";
 import { requirePermission } from "../../middlewares/requirePermission.js";
 import { rateLimit } from "../../middlewares/rateLimit.js";
 import {
   BadRequestError,
+  ForbiddenError,
   UnauthorizedError,
 } from "../../utils/errors.js";
 import { sendSuccess } from "../../utils/response.js";
@@ -53,6 +55,12 @@ const asyncRoute = (
 function currentUserId(req: Request): string {
   if (!req.user) throw new UnauthorizedError();
   return req.user.sub;
+}
+
+function isCentralAdministrator(req: Request): boolean {
+  return Boolean(req.user?.roles.some((role) =>
+    role === "ADMIN" || role === "HERITIA_ADMIN"
+  ));
 }
 
 function apiOrigin(req: Request): string {
@@ -133,6 +141,37 @@ router.get("/me/application", asyncRoute(async (req, res) => {
   );
 }));
 
+router.get("/me/notifications", asyncRoute(async (req, res) => {
+  const records = await prisma.adminRecord.findMany({
+    where: { domain: "notifications", ownerUserId: currentUserId(req) },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+  sendSuccess(res, records.map((record) => ({
+    ...(record.data as Record<string, unknown>),
+    id: record.id,
+    read: Boolean((record.data as Record<string, unknown>)["read"]),
+    createdAt: record.createdAt.toISOString(),
+  })));
+}));
+
+router.patch("/me/notifications/:notificationId", asyncRoute(async (req, res) => {
+  const record = await prisma.adminRecord.findFirst({
+    where: {
+      id: String(req.params["notificationId"] ?? ""),
+      domain: "notifications",
+      ownerUserId: currentUserId(req),
+    },
+  });
+  if (!record) throw new ForbiddenError("Cette notification ne vous appartient pas.");
+  const data = record.data as Record<string, unknown>;
+  const updated = await prisma.adminRecord.update({
+    where: { id: record.id },
+    data: { data: { ...data, read: true }, status: "READ", version: { increment: 1 } },
+  });
+  sendSuccess(res, { ...data, id: record.id, read: true, createdAt: updated.createdAt.toISOString() });
+}));
+
 router.post("/me/application/documents/:documentId/replacement", asyncRoute(async (req, res) => {
   const form = await parseMultipartRequest(req);
   const documentId = String(req.params["documentId"] ?? "");
@@ -148,6 +187,15 @@ router.get(
   "/applications",
   requirePermission("verification.read"),
   asyncRoute(async (req, res) => {
+    if (!isCentralAdministrator(req)) {
+      sendSuccess(res, [
+        await AdminAccessService.getCurrentApplication(
+          currentUserId(req),
+          apiOrigin(req),
+        ),
+      ]);
+      return;
+    }
     const query = applicationListQuerySchema.parse(req.query);
     sendSuccess(res, await AdminAccessService.listApplications(query));
   }),
@@ -158,6 +206,20 @@ router.get(
   requirePermission("verification.read"),
   asyncRoute(async (req, res) => {
     const applicationId = String(req.params["applicationId"] ?? "");
+    if (!isCentralAdministrator(req)) {
+      const current = await AdminAccessService.getCurrentApplication(
+        currentUserId(req),
+        apiOrigin(req),
+      );
+      if (current.id !== applicationId) {
+        throw new ForbiddenError(
+          "Ce dossier de vérification ne vous appartient pas.",
+          "APPLICATION_FORBIDDEN",
+        );
+      }
+      sendSuccess(res, current);
+      return;
+    }
     sendSuccess(
       res,
       await AdminAccessService.getApplication(applicationId, apiOrigin(req)),

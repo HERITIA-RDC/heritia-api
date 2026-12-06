@@ -1,6 +1,11 @@
 {
   "name": "heritia-api",
+  "private": true,
   "version": "1.0.0",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "engines": {
+    "node": "24.x"
+  },
   "description": "Heritia Platform API — Heritage & culture community",
   "main": "dist/server.js",
   "scripts": {
@@ -13,7 +18,10 @@
     "db:studio": "prisma studio --config prisma.config.ts",
     "db:seed": "tsx src/database/seed.ts",
     "content:backfill": "tsx src/scripts/backfill-docs-content.ts",
-    "test": "tsx --test src/modules/content/content-workflow.test.ts src/modules/admin-access/admin-access.test.ts",
+    "passport:backfill": "npm run build && node dist/scripts/backfill-cultural-passports.js",
+    "passport:backfill:apply": "npm run build && node dist/scripts/backfill-cultural-passports.js --apply",
+    "passport:smoke": "npm run build && node scripts/passport-smoke.mjs",
+    "test": "npm run build && node --test dist/modules/content/content-workflow.test.js dist/modules/admin-access/admin-access.test.js dist/modules/player/passport.test.js dist/modules/player/player-fragments.test.js dist/middlewares/request-observability.test.js scripts/reliability-monitor.test.mjs",
     "lint": "eslint src --ext .ts",
     "lint:fix": "eslint src --ext .ts --fix",
     "typecheck": "tsc --noEmit"
@@ -29,6 +37,7 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "pg": "^8.12.0",
+    "sharp": "0.35.6",
     "uuid": "^14.0.2",
     "zod": "^4.6.7"
   },
@@ -47,5 +56,9 @@
     "tsx": "^4.15.7",
     "typescript": "^5.4.5",
     "typescript-eslint": "^8.72.2"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.1",
+    "effect": "3.22.1"
   }
 }

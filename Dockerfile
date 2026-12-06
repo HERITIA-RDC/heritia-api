@@ -46,7 +46,7 @@ WORKDIR /app
 
 RUN addgroup -g 1001 -S heritia && \
     adduser -S heritia -u 1001 -G heritia && \
-    mkdir -p /app/media /app/storage/admin-access && \
+    mkdir -p /app/media /app/storage/admin-access /app/storage/player-documents && \
     chown -R heritia:heritia /app/media /app/storage
 
 COPY --from=builder --chown=heritia:heritia /app/node_modules  ./node_modules
@@ -56,12 +56,12 @@ COPY --from=builder --chown=heritia:heritia /app/package*.json ./
 
 USER heritia
 
-EXPOSE 3000
+EXPOSE 3001
 
 ENV NODE_ENV=production
-ENV PORT=3000
+ENV PORT=3001
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
-  CMD wget -qO- http://localhost:3000/health || exit 1
+  CMD wget -qO- http://localhost:3001/ready || exit 1
 
 CMD ["node", "dist/server.js"]

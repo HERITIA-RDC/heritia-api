@@ -152,7 +152,7 @@ function auditAction(status: ResourceStatus): string {
 
 export async function createPublishedResource(
   domain: PublishedResourceDomain,
-  input: { title: string; category: string; detail: string },
+  input: JsonObject & { title: string; category: string; detail: string },
   actor: ContentActor,
 ): Promise<JsonObject> {
   return withDocsTransaction(async (client) => {
@@ -188,12 +188,16 @@ export async function createPublishedResource(
   });
 }
 
-export async function listPublishedResourcesAdmin(domain: PublishedResourceDomain): Promise<JsonObject[]> {
+export async function listPublishedResourcesAdmin(
+  domain: PublishedResourceDomain,
+  workspaceId?: string,
+): Promise<JsonObject[]> {
   const result = await queryDocs<ResourceRow>(`
     ${selectResource}
     WHERE r.payload->>'resourceKind'='ADMIN_RESOURCE' AND r.payload->>'domain'=$1
+      ${workspaceId ? "AND r.payload->>'workspaceId'=$2" : ""}
     ORDER BY i."updatedAt" DESC
-  `, [domain]);
+  `, workspaceId ? [domain, workspaceId] : [domain]);
   return result.rows.map((row) => fromRow(row));
 }
 
@@ -202,11 +206,15 @@ export async function updatePublishedResourceStatus(
   id: string,
   targetStatus: ResourceStatus,
   actor: ContentActor,
+  workspaceId?: string,
 ): Promise<JsonObject> {
   return withDocsTransaction(async (client) => {
     const row = await load(client, id, true);
     const old = asObject(row.payload);
     if (old["domain"] !== domain) throw new NotFoundError("Ressource");
+    if (workspaceId && old["workspaceId"] !== workspaceId) {
+      throw new NotFoundError("Ressource");
+    }
     const current = statusFromDocs[row.workflow_status] ?? "draft";
     if (!nextStatuses[current].includes(targetStatus)) {
       throw new BadRequestError(

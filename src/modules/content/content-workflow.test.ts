@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BadRequestError } from "../../utils/errors.js";
-import { contributionDraftSchema, expeditionDraftSchema } from "./content.schema.js";
+import {
+  contributionDraftSchema,
+  expeditionDraftSchema,
+  parseContributionDraft,
+  parseResourceDraft,
+} from "./content.schema.js";
 import { transitionFor } from "./content-workflow.js";
 import {
   canRepublishWeeklyTreasure,
@@ -45,6 +50,41 @@ test("le contrat refuse un slug non normalisé", () => {
     contributionDraftSchema.safeParse({ ...validDraft, slug: "Slug Invalide" }).success,
     false,
   );
+});
+
+test("le contrat génère le slug promis par le formulaire", () => {
+  const contribution = parseContributionDraft({ ...validDraft, slug: "" });
+  assert.equal(contribution.slug, "contribution-de-test");
+});
+
+test("un article administratif conserve ses métadonnées éditoriales", () => {
+  const article = parseResourceDraft({
+    title: "Mémoire orale du Congo",
+    category: "Histoire",
+    detail: "Présentation éditoriale de la source.",
+    slug: "memoire-orale-du-congo",
+    summary: "Une synthèse documentée destinée au public HERITIA.",
+    content: "Le contenu complet rassemble le contexte, les faits et les références.",
+    language: "fr-CD",
+    tags: ["mémoire", "histoire"],
+    sources: [{ label: "Archives HERITIA", url: "https://heritia.org" }],
+    references: ["Référence documentaire"],
+    galleryUrls: [],
+    featured: true,
+  }, "articles");
+  assert.equal(article.title, "Mémoire orale du Congo");
+  assert.equal("tags" in article, true);
+  if ("tags" in article) {
+    assert.deepEqual(article.tags, ["mémoire", "histoire"]);
+  }
+});
+
+test("un article sans aucun contenu éditorial est refusé", () => {
+  assert.throws(() => parseResourceDraft({
+    title: "Article vide",
+    category: "Histoire",
+    detail: "",
+  }, "articles"), BadRequestError);
 });
 
 const expeditionDraft = {

@@ -122,10 +122,13 @@ const CONTRIBUTOR_PERMISSIONS = [
 const INSTITUTION_PERMISSIONS = [
   ...CONTRIBUTOR_PERMISSIONS,
   "internal-admins.manage",
+  "assignments.read",
+  "assignments.update",
   "institutions.read",
   "institutions.update",
   "users.read",
   "players.read",
+  "communities.read",
   "expeditions.read",
   "expeditions.update",
 ] as const;
@@ -164,6 +167,7 @@ const PLATFORM_PERMISSIONS = [
   "communities.read",
   "communities.moderate",
   "players.read",
+  "players.review",
   "governance.read",
   "assignments.read",
   "assignments.update",
@@ -187,12 +191,14 @@ export const ADMIN_ACCESS_PERMISSIONS: Record<AdminAccessType, readonly string[]
   ],
   SCHOOL_ADMIN: [
     ...INSTITUTION_PERMISSIONS,
+    "players.review",
     "education.content.create",
     "education.content.update",
     "education.content.submit",
   ],
   UNIVERSITY_ADMIN: [
     ...INSTITUTION_PERMISSIONS,
+    "players.review",
     "research.read",
     "research.create",
     "research.update",

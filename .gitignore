@@ -16,7 +16,9 @@ storage/
 # ── Variables d'environnement (NE JAMAIS committer) ───────────────────────────
 .env
 .env.local
+.env.bootstrap
 .env.*.local
+.env.bootstrap.example
 
 # ── Prisma v7 — client généré (recréé par `prisma generate`) ──────────────────
 src/generated/
@@ -24,7 +26,9 @@ generated/
 
 # ── Logs ──────────────────────────────────────────────────────────────────────
 *.log
+tmp/validation-finale/local-mailbox.jsonl
 logs/
+output/reliability-*.jsonl
 
 # ── OS ────────────────────────────────────────────────────────────────────────
 .DS_Store
