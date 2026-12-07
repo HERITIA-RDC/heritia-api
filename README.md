@@ -1245,7 +1245,6 @@ Pour consulter les conditions complètes :
 | Information | Coordonnées |
 | :--- | :--- |
 | Organisation | HERITIA |
-| Fondateur | Akonkwa Hubert |
 | Site officiel | [heritia.org](https://heritia.org) |
 | Organisation GitHub | [HERITIA-RDC](https://github.com/HERITIA-RDC) |
 | Contact général | [contact@heritia.org](mailto:contact@heritia.org) |
