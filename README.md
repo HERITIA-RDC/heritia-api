@@ -1,16 +1,13 @@
 # HERITIA API
 
-Documentation détaillée :
-[images et conteneurs Docker](docs/DOCKER_IMAGES_ET_CONTENEURS.md).
-
-Contrats de l'espace personnel :
-[profil, Gardien, favoris, parcours et sessions](docs/PERSONAL_SPACE_API.md).
-Le [numéro officiel du Passeport culturel](docs/CULTURAL_PASSPORT_API.md) décrit
-l'attribution, la recherche administrateur et la reprise des joueurs existants.
-Le dossier `heritia-docs/17-technique/reliability` rassemble la carte des
-dépendances, les incidents et les procédures d'exploitation.
-
-API REST modulaire pour la plateforme Heritia — heritage, culture et communauté.
+![Version](https://img.shields.io/badge/version-1.0.0-2563EB)
+![Node.js](https://img.shields.io/badge/Node.js-Runtime-339933)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6)
+![Express](https://img.shields.io/badge/Express-Backend-404D59)
+![Prisma](https://img.shields.io/badge/Prisma-v7-2D3748)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1)
+![Docker](https://img.shields.io/badge/Docker-2496ED)
+![License](https://img.shields.io/badge/License-HPSL%201.0-orange)
 
 ## Présentation
 
@@ -404,17 +401,17 @@ Sous Linux ou macOS :
 cp .env.example .env
 ```
 
-### 2. Base documentaire centrale
+Sous Windows PowerShell :
 
-La base définie dans `heritia-docs/17-technique/database` doit être démarrée en
-premier. Elle crée le réseau privé Docker `heritia-content`.
-
-```bash
-cd ../heritia-docs/17-technique/database
-docker compose up -d
+```powershell
+Copy-Item .env.example .env
 ```
 
-### 3. Base API et services Docker
+Renseigner les valeurs nécessaires dans le fichier `.env`.
+
+Les identifiants et secrets de production ne doivent jamais être utilisés dans un environnement local.
+
+### 3. Démarrage de PostgreSQL
 
 ```bash
 docker compose \
@@ -435,7 +432,13 @@ Vérifier l'état des services :
 docker compose ps
 ```
 
-### 4. Migrations & client Prisma
+Consulter les journaux de PostgreSQL :
+
+```bash
+docker compose logs -f postgres
+```
+
+### 4. Génération du client Prisma
 
 ```bash
 npm run db:generate
@@ -461,7 +464,11 @@ Cette commande permet de gérer les migrations dans l'environnement de développ
 npm run db:seed
 ```
 
-### 5. Lancer l'API
+Le seed permet d'initialiser les données nécessaires au développement, notamment les rôles, les permissions et les éventuels comptes de test.
+
+Les comptes de développement ne doivent pas être créés automatiquement dans un environnement de production.
+
+### 7. Démarrage de l'API
 
 ```bash
 npm run dev
@@ -473,10 +480,7 @@ L'API est disponible à l'adresse suivante :
 http://localhost:3001
 ```
 
-L'API est disponible sur `http://localhost:3001`. PostgreSQL est exposé sur
-`localhost:5433` par défaut afin d'éviter les conflits avec une installation locale.
-`/health` vérifie que le processus HTTP répond ; `/ready` vérifie aussi la base API.
-Le contrôle Docker utilise `/ready`.
+PostgreSQL utilise par défaut le port local suivant :
 
 ```text
 localhost:5433
@@ -572,17 +576,17 @@ PostgreSQL reste la source de vérité pour les données persistantes de HERITIA
 ## Commandes disponibles
 
 | Commande | Description |
-|---|---|
-| `npm run dev` | Dev avec hot-reload |
-| `npm run build` | Compile TypeScript |
-| `npm run typecheck` | Vérifie les types sans compiler |
-| `npm run db:generate` | Génère le client Prisma v7 |
-| `npm run db:migrate` | Crée + applique les migrations (dev) |
-| `npm run db:migrate:prod` | Applique les migrations (prod) |
-| `npm run db:studio` | Ouvre Prisma Studio |
-| `npm run db:seed` | Insère les données de base |
-| `npm run content:backfill` | Migre les anciennes contributions vers la base Docs |
-| `npm test` | Vérifie les contrats et transitions éditoriales |
+| :--- | :--- |
+| `npm install` | Installation des dépendances |
+| `npm run dev` | Démarrage en développement avec rechargement automatique |
+| `npm run build` | Compilation du projet TypeScript |
+| `npm start` | Démarrage de l'application compilée |
+| `npm run typecheck` | Vérification des types TypeScript |
+| `npm run db:generate` | Génération du client Prisma |
+| `npm run db:migrate` | Gestion des migrations en développement |
+| `npm run db:migrate:prod` | Application des migrations en production |
+| `npm run db:studio` | Ouverture de Prisma Studio |
+| `npm run db:seed` | Initialisation des données |
 
 Les scripts supplémentaires éventuellement disponibles sont définis dans le fichier `package.json`.
 
@@ -1250,22 +1254,6 @@ Pour consulter les conditions complètes :
 | Contact général | [contact@heritia.org](mailto:contact@heritia.org) |
 | Assistance | [support@heritia.org](mailto:support@heritia.org) |
 | Sécurité | [security@heritia.org](mailto:security@heritia.org) |
-
-## Contenus centralisés
-
-Les routes `/api/v1/admin/contributions` et `/api/v1/admin/expeditions`
-écrivent directement dans la base documentaire. Les ressources publiques sont
-exposées sans authentification :
-
-| Méthode | Route | Contenu |
-|---|---|---|
-| `GET` | `/api/v1/content/contributions` | Contributions publiées sur `WEB` |
-| `GET` | `/api/v1/content/contributions/{idOuSlug}` | Publication précise |
-| `GET` | `/api/v1/content/expeditions` | Expéditions publiées |
-| `GET` | `/api/v1/content/resources/{domain}` | Articles, musée, parcs, Explorer ou chronologie publiés |
-
-Les brouillons, révisions, rejets, archives et notes internes ne sont jamais
-retournés par ces routes publiques.
 
 ---
 
